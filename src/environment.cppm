@@ -88,7 +88,9 @@ std::vector<Problem> problems(const Environment& environment);
 
 // Where `inner` would allow more than `outer` does: a program inside must not get, by making an
 // environment, what it does not have. Empty when `inner` may be made inside `outer`. Nothing is
-// narrowed silently: what is found here is why the start is refused.
+// narrowed silently: what is found here is why the start is refused. An outer environment with no more
+// than an agreed boundary has every directory of the host as well, by its path, but for those its own
+// places take the names of.
 std::vector<Problem> wider(const Environment& outer, const Environment& inner);
 
 }  // namespace luban::subos
@@ -214,6 +216,10 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
     if (auto wrong = problems(inner); !wrong.empty()) return wrong;
 
     std::vector<Problem> found;
+    const auto by_its_path = [&](std::string_view path) {
+        return outer.isolation == Isolation::agreed && absolute_path(path)
+            && std::ranges::none_of(outer.places, [&](const Place& o) { return below(path, o.at) || below(o.at, path); });
+    };
     for (const auto& p : inner.places) {
         const auto [kind, path] = source_of(p);
         // The program may use any of the outer places that hold it; the closest answer is said.
@@ -225,9 +231,14 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
             auto here = wider_place(o, p, *part);
             if (!best || here.size() < best->size()) best = std::move(here);
         }
-        if (!best) found.push_back({std::format("places[{}]", p.at), std::format("{} is not in the environment outside", p.from)});
-        else std::ranges::move(*best, std::back_inserter(found));
+        if (best) std::ranges::move(*best, std::back_inserter(found));
+        else if (!by_its_path(path)) found.push_back({std::format("places[{}]", p.at), std::format("{} is not in the environment outside", p.from)});
     }
+    // Where nothing is held inside either, a name that no place takes is the host's own directory.
+    if (inner.isolation == Isolation::agreed)
+        for (const auto& o : outer.places)
+            if (!std::ranges::contains(inner.places, o.at, &Place::at))
+                found.push_back({std::format("places[{}]", o.at), "is another directory outside, and is not stated: the host's own would be found"});
 
     missing(found, "tools", outer.tools, inner.tools);
     missing(found, "devices", outer.devices, inner.devices);

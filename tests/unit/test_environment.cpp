@@ -105,6 +105,32 @@ UTest Environment__WhatIsNotOutsideIsNotGivenInside{"Environment.WhatIsNotOutsid
     expect(eq(inside_work([](auto& e) { e.name.clear(); }), Said{"name"}));
 }};
 
+// What nothing holds has the host's directories; one its own place took the name of it has not.
+UTest Environment__WhereNothingIsHeldAPathIsHad{"Environment.WhereNothingIsHeldAPathIsHad", tag{"subos"}, clause{"SUBOS-NEVER-WIDER"}, [] {
+    const auto asked = [](std::string_view outer, std::vector<Place> has, std::string from) {
+        auto e = *preset(outer), inner = *preset("branch");
+        inner.places = has;
+        inner.places.push_back({.at = "/work", .from = std::move(from), .write = true});
+        e.places     = std::move(has);
+        return wider(e, inner) | std::views::transform(&Problem::where) | std::ranges::to<Said>();
+    };
+    const Place app {.at = "/home/me/app", .from = "xfs:/home/me/app", .write = true};
+    const Said no {"places[/work]"};
+    expect(asked("direct", {}, "xfs:/home/me/app").empty() && asked("direct", {}, "host:/srv").empty());
+    expect(asked("branch", {app}, "xfs:/home/me/app/src").empty() && asked("branch", {app}, "xfs:/home/me/other").empty());
+    expect(eq(asked("branch", {app}, "host:/home/me/app"), no)) << "the original, which it finds nowhere";
+    expect(eq(asked("branch", {app}, "host:/home/me/app/src"), no) && eq(asked("branch", {app}, "host:/home/me"), no));
+    expect(eq(asked("direct", {}, "xim:gcc"), no)) << "no path of the host's";
+    expect(eq(asked("confined", {app}, "xfs:/home/me/other"), (Said{"places[/work]", "network", "isolation"})));
+    // Nor may one inside forget what stands for it: it would find the original.
+    auto outer = *preset("branch"), inner = *preset("direct");
+    outer.places = {app};
+    inner.life   = outer.life;
+    expect(eq(wider(outer, inner) | std::views::transform(&Problem::where) | std::ranges::to<Said>(), Said{"places[/home/me/app]"}));
+    inner.places = {app};
+    expect(wider(outer, inner).empty());
+}};
+
 UTest Environment__WhatIsHiddenOrReadOnlyStaysSo{"Environment.WhatIsHiddenOrReadOnlyStaysSo", tag{"subos"}, clause{"SUBOS-NEVER-WIDER"}, [] {
     const auto app = [](auto&& change) {
         return inside_work([&](auto& e) { e.places.resize(1), change(e.places[0]); });

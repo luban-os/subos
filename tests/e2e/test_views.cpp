@@ -130,11 +130,10 @@ UTest Views__ABranchTakesTheNameOfTheProject{"Views.ABranchTakesTheNameOfTheProj
         expect(fs::exists(p.branch / "made") && fs::exists(p.branch / "made-by-name"));
         expect(!fs::exists(p.project / "made") && !fs::exists(p.project / "made-by-name"));
         expect(eq(read(p.project / "seen"), std::string{"original"}));
-        // The rest is as the guard finds it, for a program that opens files itself; one that takes its
-        // directories from openkal, as an image does, is given the places and nothing else.
+        // The rest is as the guard finds it, also for a program that takes its directories from openkal, as an
+        // image does.
         const std::string outside = "read:" + (p.outside / "secret").string();
-        const bool image = mcpplibs::mtest::self_command().size() > 1;
-        expect(eq(seen_by(running, at, p.branch, {outside})[outside], std::string{image ? "" : "secret"}));
+        expect(eq(seen_by(running, at, p.branch, {outside})[outside], std::string{"secret"}));
     }
 
     // Where no name is shown, it works at another path, and only when the caller says it may.
@@ -145,8 +144,9 @@ UTest Views__ABranchTakesTheNameOfTheProject{"Views.ABranchTakesTheNameOfTheProj
     expect(eq(where(refused), Said{std::format("places[{}]", at)}));
     auto running = opened(places.open(without, true));
     expect(std::ranges::contains(running.elsewhere(), at));
-    auto answers = seen_by(running, at, p.branch, {"read:seen", "write:made"});
-    expect(eq(answers["read:seen"], std::string{"branched"}));
+    const std::string outside = "read:" + (p.outside / "secret").string();
+    auto answers = seen_by(running, at, p.branch, {"read:seen", "write:made", outside});
+    expect(eq(answers["read:seen"], std::string{"branched"}) && eq(answers[outside], std::string{"secret"}));
     expect(fs::exists(p.branch / "made") && !fs::exists(p.project / "made"));
 }};
 

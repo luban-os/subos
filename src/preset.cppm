@@ -22,7 +22,7 @@ namespace luban::subos {
 const std::vector<Environment>& presets() {
     static const std::vector<Environment> all {
         // All of what the guard finds, and changes take effect at once.
-        {.name = "direct", .network = Network::all, .isolation = Isolation::agreed, .changes = Changes::keep, .life = Life::run},
+        {.name = "direct", .network = Network::all, .isolation = Isolation::agreed, .changes = Changes::keep, .life = Life::agent},
         // The same, but for the directories the caller names: a branch of each takes their place. It keeps a
         // program from changing a project by mistake and from nothing else.
         {.name = "branch", .network = Network::all, .isolation = Isolation::agreed, .changes = Changes::branch},

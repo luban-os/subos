@@ -123,6 +123,28 @@ std::string order_key(std::string_view at) {
     return key;
 }
 
+// The directories everything the guard finds is beneath: `/`, or each volume.
+struct Top {
+    std::string at;
+    kal_dir     directory;
+};
+std::vector<Top> own_tops() {
+    std::vector<Top> all;
+    for (kal_uintptr i = 0; i < kal_fs_preopen_count(); ++i) {
+        std::string name(4096, '\0');
+        kal_uintptr length = 0;
+        kal_dir     directory {};
+        if (kal_fs_preopen(i, &directory, name.data(), name.size(), &length) != kal_ok || length > name.size()) continue;
+        name.resize(length);
+        std::ranges::replace(name, '\\', '/');
+        if (absolute_path(name)) all.push_back({std::move(name), directory});
+    }
+    const auto beneath_another = [&](const Top& t) {
+        return std::ranges::any_of(all, [&](const Top& other) { return other.at != t.at && below(t.at, other.at); });
+    };
+    return all | std::views::filter([&](const Top& t) { return !beneath_another(t); }) | std::ranges::to<std::vector>();
+}
+
 // The deepest of `shown` that holds `path`, and what is left of the path in it.
 std::optional<std::pair<const Shown*, std::string>> holding(const std::vector<Shown>& shown, std::string_view path) {
     std::optional<std::pair<const Shown*, std::string>> found;
@@ -332,6 +354,11 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         // A root that is the program's own stays first.
         if (nameable) grants.insert(grants.begin() + (is_root(s.shown.front().at) ? 1 : 0), {in, work.data(), work.size()});
     }
+    // A program that asks openkal for its directories has these and no others: where it is not confined, what
+    // the guard finds is among them, last and beneath no place, so that a place has its name before it.
+    const auto tops = !grants.empty() && !plan.confine ? own_tops() : std::vector<Top>{};
+    for (const auto& t : tops)
+        if (!holding(s.shown, t.at)) grants.push_back({t.directory, t.at.data(), t.at.size()});
 
     const std::vector<std::string> arguments = program.arguments.empty() ? std::vector{program.path} : program.arguments;
     std::vector<const char*> argv, envp;
