@@ -1,0 +1,10 @@
+# subos' requirements ([ledger.requirements] of mtest.toml): a case meets one by stating its clause and
+# passing.
+
+# a definition that cannot be meant is said, each problem where it is, before anything is started
+SUBOS-DEFINITION-PROBLEMS
+
+# an environment made inside another gives nothing the outer one does not: no other file, nothing
+# written that could only be read, nothing shown that was hidden, no other host, tool or device, no
+# weaker boundary, no larger limit, no longer life
+SUBOS-NEVER-WIDER

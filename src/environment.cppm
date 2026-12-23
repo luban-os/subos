@@ -1,0 +1,254 @@
+// luban.subos.core.environment: what a program finds around it, as data, and the rule between an environment
+// and one made inside it.
+//
+// An environment says three things: what is there, how strong its boundary is, and what becomes of what
+// was changed. It does not say who may use it, or why; that is for whoever starts it. Everything here is
+// a function of its arguments: nothing is opened, started or asked of the system.
+export module luban.subos.core.environment;
+
+import std;
+
+export namespace luban::subos {
+
+// How strong the boundary is, weakest first.
+enum class Isolation : std::uint8_t {
+    agreed,      // the program is told; nothing stops it
+    kernel,      // the kernel it runs on stops it
+    separate     // it runs on another kernel
+};
+
+// What can be reached, least first.
+enum class Network : std::uint8_t {
+    none,
+    named,       // the hosts named, through a connection whoever started it answers
+    all
+};
+
+// What becomes of what was changed.
+enum class Changes : std::uint8_t { discard, branch, keep };
+
+// How long it stays, shortest first.
+enum class Life : std::uint8_t { run, task, agent };
+
+// The kernel a program runs on.
+enum class Kernel : std::uint8_t {
+    outer,       // the one outside
+    own_linux    // a Linux of its own
+};
+
+// A directory the program finds.
+struct Place {
+    // The absolute path it is found at.
+    std::string at;
+    // Where it comes from, in the words of whoever starts the environment: a kind, a colon, a path
+    // (`xfs:app`, `host:/srv/docs`). It is not opened here. One place is part of another when the kinds
+    // are the same and its path is in the other's.
+    std::string from;
+    bool write { false };
+    std::vector<std::string> hidden;       // paths in it that are not there for the program
+    std::vector<std::string> read_only;    // paths in it that cannot be written, where it can be
+};
+
+// A limit not stated is none of its own: the one outside still holds for all that is inside.
+struct Limits {
+    std::optional<std::uint64_t>        memory_bytes;
+    std::optional<std::uint32_t>        processors;
+    std::optional<std::chrono::seconds> time;
+};
+
+struct Environment {
+    std::string name;
+
+    // What is there.
+    Kernel                   kernel { Kernel::outer };
+    std::vector<Place>       places;
+    std::vector<std::string> tools;      // packages, readable
+    std::vector<std::string> devices;
+    Network                  network { Network::none };
+    std::vector<std::string> hosts;      // with Network::named: `example.org`, or `*.example.org` for all below it
+
+    // How strong its boundary is.
+    Isolation isolation { Isolation::kernel };
+    Limits    limits;
+
+    // What it leaves behind.
+    Changes changes { Changes::branch };
+    Life    life { Life::task };
+};
+
+struct Problem {
+    std::string where;    // `places[/work].from`, `network`
+    std::string what;     // for the person who wrote the definition
+};
+
+// What is wrong with a definition by itself; empty when nothing is. The functions below expect one
+// without problems, and say them first when there are any.
+std::vector<Problem> problems(const Environment& environment);
+
+// Where `inner` would allow more than `outer` does: a program inside must not get, by making an
+// environment, what it does not have. Empty when `inner` may be made inside `outer`. Nothing is
+// narrowed silently: what is found here is why the start is refused.
+std::vector<Problem> wider(const Environment& outer, const Environment& inner);
+
+}  // namespace luban::subos
+
+module :private;
+
+import luban.subos.core.path;
+
+namespace luban::subos {
+
+namespace {
+
+bool host_name(std::string_view name) {
+    if (name.starts_with("*.")) name.remove_prefix(2);
+    const auto part = [](auto&& label) {
+        const std::string_view l {label};
+        return !l.empty() && l.size() <= 63 && l.front() != '-' && l.back() != '-'
+            && std::ranges::all_of(l, [](char c) {
+                   return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+               });
+    };
+    return !name.empty() && name.size() <= 253 && std::ranges::all_of(name | std::views::split('.'), part);
+}
+
+}  // namespace
+
+std::vector<Problem> problems(const Environment& e) {
+    std::vector<Problem> found;
+    const auto say = [&](std::string where, std::string what) { found.push_back({std::move(where), std::move(what)}); };
+
+    if (e.name.empty()) say("name", "is not stated");
+
+    std::set<std::string_view> seen;
+    for (const auto& p : e.places) {
+        const auto here = std::format("places[{}]", p.at);
+        if (!absolute_path(p.at)) say(here, "is not an absolute path without `.`, `..` or a slash at its end");
+        if (!seen.insert(p.at).second) say(here, "is there twice");
+        const auto colon = p.from.find(':');
+        if (colon == p.from.npos || colon == 0 || colon + 1 == p.from.size())
+            say(here + ".from", "is not a kind, a colon and a path");
+        else if (const std::string_view path = std::string_view{p.from}.substr(colon + 1); !absolute_path(path) && !plain_path(path))
+            say(here + ".from", "has a path with `.`, `..`, an empty name or a slash at its end");
+        for (const auto& [paths, name] : {std::pair{&p.hidden, "hidden"}, {&p.read_only, "read_only"}})
+            for (const auto& path : *paths)
+                if (!plain_path(path))
+                    say(std::format("{}.{}[{}]", here, name, path), "is not a path in it: names between single slashes");
+    }
+
+    for (const auto& [list, name] : {std::pair{&e.tools, "tools"}, {&e.devices, "devices"}})
+        if (std::ranges::contains(*list, std::string{})) say(name, "has one without a name");
+
+    if (e.network == Network::named && e.hosts.empty()) say("hosts", "are not stated, and the network is for the hosts named");
+    if (e.network != Network::named && !e.hosts.empty()) say("hosts", "are stated, and the network is not for the hosts named");
+    for (const auto& h : e.hosts)
+        if (!host_name(h)) say(std::format("hosts[{}]", h), "is not a host's name in small letters, or `*.` and one");
+
+    if ((e.kernel == Kernel::outer) != (e.isolation != Isolation::separate))
+        say("isolation", e.kernel == Kernel::outer ? "asks for another kernel, and the kernel stated is the outer one"
+                                                   : "is weaker than what a kernel of its own gives");
+    if (e.limits.memory_bytes == 0) say("limits.memory", "is nothing");
+    if (e.limits.processors == 0) say("limits.processors", "is nothing");
+    if (e.limits.time && e.limits.time->count() <= 0) say("limits.time", "is nothing");
+    return found;
+}
+
+}  // namespace luban::subos
+
+namespace luban::subos {
+
+namespace {
+
+struct Source { std::string_view kind, path; };
+
+Source source_of(const Place& p) {
+    const std::string_view from {p.from};
+    const auto colon = from.find(':');
+    return {from.substr(0, colon), from.substr(colon + 1)};
+}
+
+// Where `inner` is a part of `outer`, what it would give that `outer` does not.
+std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::string_view part) {
+    std::vector<Problem> found;
+    const auto here = std::format("places[{}]", inner.at);
+    if (inner.write && !outer.write) found.push_back({here, "could be written; outside it can only be read"});
+    if (covered(part, outer.hidden)) found.push_back({here, "is hidden outside"});
+    if (inner.write && outer.write && covered(part, outer.read_only))
+        found.push_back({here, "could be written; outside it can only be read"});
+
+    // What is hidden or read-only further in must be stated again.
+    const auto again = [&](const std::vector<std::string>& outside, auto&& stated, std::string_view what) {
+        for (const auto& path : outside) {
+            const auto inside = folded(path);
+            const auto rest   = below(inside, folded(part));
+            if (rest && !rest->empty() && !stated(*rest))
+                found.push_back({std::format("{}/{}", here, *rest), std::string{what}});
+        }
+    };
+    again(outer.hidden, [&](std::string_view p) { return covered(p, inner.hidden); }, "would be shown; it is hidden outside");
+    if (inner.write && outer.write)
+        again(outer.read_only, [&](std::string_view p) { return covered(p, inner.read_only) || covered(p, inner.hidden); },
+              "could be written; outside it can only be read");
+    return found;
+}
+
+bool host_given(const std::vector<std::string>& outer, std::string_view host) {
+    return std::ranges::any_of(outer, [&](std::string_view given) {
+        // `*.example.org` gives every name below example.org, and itself; not example.org.
+        return host == given || (given.starts_with("*.") && host.ends_with(given.substr(1)));
+    });
+}
+
+void missing(std::vector<Problem>& found, std::string_view name, const std::vector<std::string>& outer,
+             const std::vector<std::string>& inner) {
+    for (const auto& one : inner)
+        if (!std::ranges::contains(outer, one))
+            found.push_back({std::format("{}[{}]", name, one), "is not in the environment outside"});
+}
+
+}  // namespace
+
+std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
+    if (auto wrong = problems(outer); !wrong.empty()) return wrong;
+    if (auto wrong = problems(inner); !wrong.empty()) return wrong;
+
+    std::vector<Problem> found;
+    for (const auto& p : inner.places) {
+        const auto [kind, path] = source_of(p);
+        // The program may use any of the outer places that hold it; the closest answer is said.
+        std::optional<std::vector<Problem>> best;
+        for (const auto& o : outer.places) {
+            const auto [outer_kind, outer_path] = source_of(o);
+            const auto part = kind == outer_kind ? below(path, outer_path) : std::nullopt;
+            if (!part) continue;
+            auto here = wider_place(o, p, *part);
+            if (!best || here.size() < best->size()) best = std::move(here);
+        }
+        if (!best) found.push_back({std::format("places[{}]", p.at), std::format("{} is not in the environment outside", p.from)});
+        else std::ranges::move(*best, std::back_inserter(found));
+    }
+
+    missing(found, "tools", outer.tools, inner.tools);
+    missing(found, "devices", outer.devices, inner.devices);
+
+    if (inner.network > outer.network) {
+        found.push_back({"network", outer.network == Network::none ? "there is none outside" : "outside it is for the hosts named"});
+    } else if (outer.network == Network::named) {
+        for (const auto& h : inner.hosts)
+            if (!host_given(outer.hosts, h)) found.push_back({std::format("hosts[{}]", h), "cannot be reached from the environment outside"});
+    }
+
+    if (inner.isolation < outer.isolation && outer.kernel == Kernel::outer)
+        found.push_back({"isolation", "is weaker than outside"});
+    if (inner.life > outer.life) found.push_back({"life", "is longer than that of the environment outside"});
+
+    const auto more = [&](std::string_view name, const auto& outside, const auto& inside) {
+        if (outside && inside && *inside > *outside) found.push_back({std::format("limits.{}", name), "is more than outside"});
+    };
+    more("memory", outer.limits.memory_bytes, inner.limits.memory_bytes);
+    more("processors", outer.limits.processors, inner.limits.processors);
+    more("time", outer.limits.time, inner.limits.time);
+    return found;
+}
+
+}  // namespace luban::subos
