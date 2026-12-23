@@ -403,6 +403,7 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
             return std::unexpected(detail::failure(limited, "the memory limit could not be placed, and the unit was ended"));
         }
     }
+    std::erase_if(s.units, [](const Unit& before) { return before.empty(); });    // nothing there is left to end
     s.units.push_back(unit);
     return unit;
 }

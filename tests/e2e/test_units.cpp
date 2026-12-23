@@ -200,7 +200,8 @@ UTest Unit__MembersAndUsageAreThoseOfTheUnit{"Unit.MembersAndUsageAreThoseOfTheU
     }
     end_counter(here / "counter");
     expect(eq(must(unit.wait()).status, 0));
-    if (members.listed) expect(eventually([&] { return listed(unit) == 0; }));
+    if (members.listed) expect(eventually([&] { return unit.empty(); }) && listed(unit) == 0);
+    expect(!other.empty());
     if (abilities().measures) expect(eq(must(unit.usage()).programs, 0u));
     must(other.stop());
 }};

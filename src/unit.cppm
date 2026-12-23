@@ -96,6 +96,7 @@ public:
     // Ends every program of the unit, paused or not.
     std::expected<void, Failure> stop();
 
+    bool                              empty() const;       // no program is in it; false where that cannot be told
     std::expected<Members, Failure>   members() const;
     std::expected<Usage, Failure>     usage() const;
     std::expected<Reference, Failure> reference() const;   // taken while the unit has a program
@@ -304,6 +305,8 @@ std::expected<void, Failure> Unit::stop() {
     s.take_back_terminal();
     return {};
 }
+
+bool Unit::empty() const { return state_->empty(); }
 
 std::expected<Members, Failure> Unit::members() const {
     const auto& s = *state_;
