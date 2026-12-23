@@ -83,21 +83,59 @@ std::vector<std::string> self(std::string_view name, std::vector<std::string> ar
     return mcpplibs::mtest::child_command(name, args);
 }
 
-// The directories this program needs to start where nothing but what is given is found: the system's, and
-// those of what it is made of. They are data of the caller's, which these tests are.
+// The directories this program needs to start where nothing but what is given is found: the system's, those
+// of the files it has mapped where the environment tells them, and its own. They are data of the caller's,
+// which these tests are.
 std::vector<fs::path> needed() {
+    std::vector<fs::path> all;
+    for (const char* top : {"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc"}) all.emplace_back(top);
+    std::ifstream maps{"/proc/self/maps"};
+    for (std::string line; std::getline(maps, line);)
+        if (const auto at = line.find('/'); at != line.npos) {
+            // A package's libraries are reached through more than one of its directories, so the package is given.
+            auto dir = fs::path{line.substr(at)}.parent_path();
+            if ((dir.filename() == "lib" || dir.filename() == "lib64") && dir.parent_path() != "/") dir = dir.parent_path();
+            all.push_back(dir);
+        }
+    for (const auto& part : mcpplibs::mtest::self_command()) all.push_back(fs::path{part}.parent_path());
+
+    std::ranges::sort(all);
     std::vector<fs::path> out;
-    for (const char* top : {"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/home"}) {
+    for (const auto& dir : all) {
         std::error_code e;
-        if (fs::is_directory(top, e)) out.emplace_back(top);
-    }
-    const auto argv = mcpplibs::mtest::self_command();
-    for (const auto& part : argv) {
-        const fs::path dir = fs::path{part}.parent_path();
-        const auto holds = [&](const fs::path& top) { return at_of(dir).starts_with(top.string() + "/") || dir == top; };
-        if (!dir.empty() && std::ranges::none_of(out, holds)) out.push_back(dir);
+        const auto holds = [&](const fs::path& top) { return dir == top || dir.string().starts_with(top.string() + "/"); };
+        if (!dir.empty() && fs::is_directory(dir, e) && std::ranges::none_of(out, holds)) out.push_back(dir);
     }
     return out;
+}
+
+// A listener at the loopback, and its port; 0 where none could be opened.
+class Listening {
+public:
+    Listening() {
+        const auto opened = kal::conn::listen(kal::conn::stream, kal::conn::at(loopback()));
+        if (opened.e != kal_ok) return;
+        listener_ = opened.l;
+        const auto bound = kal::conn::local(listener_);
+        if (bound.e == kal_ok) port_ = static_cast<std::uint16_t>(bound.ep.port);
+    }
+    Listening(const Listening&) = delete;
+    ~Listening() { if (port_ != 0) kal::conn::close(listener_); }
+    std::uint16_t port() const { return port_; }
+    static const kal_endpoint& loopback(std::uint16_t port = 0) {
+        static kal_endpoint at {};
+        at.addr[0] = 127, at.addr[3] = 1, at.addr_len = 4, at.port = port;
+        return at;
+    }
+private:
+    kal_listener  listener_ {};
+    std::uint16_t port_ { 0 };
+};
+
+bool connects(std::uint16_t port) {
+    const auto opened = kal::conn::open(kal::conn::stream, kal::conn::at(Listening::loopback(port)));
+    if (opened.e == kal_ok) kal::conn::close(opened.c);
+    return opened.e == kal_ok;
 }
 
 // --- what a child does ---------------------------------------------------------------------------
@@ -182,6 +220,41 @@ const child kDetach{"detach", [](std::vector<std::string> a) {
     const kal_uintptr quiet = (kal::process::null_in_flag | kal::process::null_out_flag | kal::process::null_err_flag).bits;
     const kal_uintptr flags = quiet | (apart ? kal::process::no_terminal_flag.bits : 0);
     return start_again(self("count", a), &own, flags, p) == kal_ok ? 0 : 1;
+}};
+
+// Tries what its arguments name, and says what happened in the file `report`, where it starts:
+//   read:<path>     what the file holds, or nothing
+//   write:<path>    a line is added
+//   connect:<port>  a connection to a listener at the loopback
+//   loopback:       a connection to a listener of its own there
+//   reach:<id>      a program is found by its identifier
+const child kProbe{"probe", [](std::vector<std::string> a) {
+    std::ofstream report{"report", std::ios::binary};
+    for (const auto& step : a) {
+        const auto colon = step.find(':');
+        const std::string what = step.substr(0, colon), on = step.substr(colon + 1);
+        std::string answer;
+        if (what == "read") answer = read(on);
+        if (what == "write") {
+            std::ofstream out{on, std::ios::app};
+            out << "written\n";
+            out.close();
+            answer = out ? "yes" : "no";
+        }
+        if (what == "connect") answer = connects(static_cast<std::uint16_t>(std::stoi(on))) ? "yes" : "no";
+        if (what == "loopback") {
+            const Listening own;
+            answer = own.port() != 0 && connects(own.port()) ? "yes" : "no";
+        }
+        if (what == "reach") {
+            kal_process p {};
+            const bool there = kal_process_open_id(std::stoull(on), &p) == kal_ok;
+            if (there) kal::process::close(p);
+            answer = there ? "yes" : "no";
+        }
+        report << step << '=' << answer << '\n';
+    }
+    return 0;
 }};
 
 // Writes through `args[0]` MiB of memory, eight at a time, and holds it.

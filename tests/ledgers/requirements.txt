@@ -49,3 +49,21 @@ SUBOS-UNIT-GUARD
 
 # a unit past its time or memory is ended, and that is said
 SUBOS-UNIT-LIMITS
+
+# a directory given for a place is found at the place's name; where no name can be shown, the start is
+# refused unless the caller accepts that it is found elsewhere
+SUBOS-BRANCH
+
+# what is given is what the environment states: no other directory, nothing hidden in one, nothing written
+# that is only to be read
+SUBOS-PLACES-AS-STATED
+
+# a confined program finds what it is given and nothing else: no other file, no listener outside, no
+# program outside
+SUBOS-CONFINED
+
+# a system of its own has the place `/` as its root
+SUBOS-SYSTEM-ROOT
+
+# where images are started as programs, a program that knows nothing of them starts one
+SUBOS-IMAGES
