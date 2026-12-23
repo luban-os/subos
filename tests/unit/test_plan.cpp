@@ -156,6 +156,9 @@ UTest Plan__AnotherKernelIsTwoLayers{"Plan.AnotherKernelIsTwoLayers", tag{"subos
     expect(!outer.limits.memory_bytes && !outer.limits.processors && outer.limits.time.has_value());
     expect(eq(inner.limits.processors.value_or(0), 4u) && inner.kernel == Kernel::own_linux);
     expect(p->notes.empty());
+    // The two layers are what is opened, not the plan for both.
+    const auto opened = Running::open(*p, {});
+    expect(!opened.has_value() && where(opened.error()) == Said{"kernel"});
     const auto held = plan(outer, everything());
     expect(fatal(held.has_value()));
     expect(held->confine && held->network == Cut::own_network);

@@ -17,7 +17,9 @@ A part of [Luban OS](https://github.com/luban-os/luban) and the implementation o
 
 | Package | What it holds |
 |---|---|
-| `luban.subos-core` | the definition and its checks (`import luban.subos.core;`): one made inside another is never wider |
+| `luban.subos-core` | `import luban.subos.core;`: the definition and its checks, the presets, `plan`, and environments that are started, paused and ended |
+
+How each preset is held, and what it does not hold: [docs/environments.md](docs/environments.md).
 
 ## What it is not
 
