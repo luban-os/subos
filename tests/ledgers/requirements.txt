@@ -8,3 +8,44 @@ SUBOS-DEFINITION-PROBLEMS
 # written that could only be read, nothing shown that was hidden, no other host, tool or device, no
 # weaker boundary, no larger limit, no longer life
 SUBOS-NEVER-WIDER
+
+# direct, branch, confined, system and machine are data, and each can be meant
+SUBOS-PRESETS
+
+# a plan says how an environment is held with what openkal claims, or everything that is missing, and
+# what is held otherwise than it reads is said
+SUBOS-PLAN-COMPLETE
+
+# the network is cut as far as stated, or the start is refused
+SUBOS-NETWORK
+
+# another kernel is two layers, each an environment that is planned in the ordinary way
+SUBOS-MACHINE-LAYERS
+
+# a program is started as it is described: its arguments, its variables and nothing else, its directory;
+# and how it ended is told
+SUBOS-START
+
+# a start that is refused has started nothing, and says why
+SUBOS-START-REFUSED
+
+# a paused unit runs none of its programs until it is resumed
+SUBOS-UNIT-PAUSE
+
+# a unit is asked to end, and ended, paused or not; closing an environment ends what was started there
+SUBOS-UNIT-STOP
+
+# who is in a unit, and what it uses, is what is in that unit
+SUBOS-UNIT-MEMBERS
+
+# a program that makes itself a background service is still in a kept unit; where none is kept, that is said
+SUBOS-UNIT-KEPT
+
+# a unit's reference says whether a program is in it
+SUBOS-UNIT-REFERENCE
+
+# a guard that ends leaves its unit running, which the reference observes and a program it was sent to ends
+SUBOS-UNIT-GUARD
+
+# a unit past its time or memory is ended, and that is said
+SUBOS-UNIT-LIMITS

@@ -79,6 +79,7 @@ struct Environment {
 struct Problem {
     std::string where;    // `places[/work].from`, `network`
     std::string what;     // for the person who wrote the definition
+    std::string help {};  // what would make it go through, where there is such a thing
 };
 
 // What is wrong with a definition by itself; empty when nothing is. The functions below expect one

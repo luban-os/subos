@@ -26,7 +26,28 @@ sources = ["src/*.cppm"]
 
 [test]
 programs = "directory"
-discover = ["tests/**/*.cpp"]
+discover = ["tests/**/*.cpp", "!tests/support/**"]
+
+# openkal is the only system interface; the implementation is chosen by the target, and an ok image
+# (`<arch>-openkal`) gets its own from its platform.
+[dependencies]
+# 0.27.4: what a unit's holder does with it, and what a start shows.
+mcpplibs.openkal = ">=0.27.4, <0.28.0"
+
+[target.linux.dependencies]
+mcpplibs.openkal-linux = ">=0.28.7, <0.29.0"
+
+[target.macos.dependencies]
+mcpplibs.openkal-macos = ">=0.25.3, <0.26.0"
+
+[target.windows.dependencies]
+mcpplibs.openkal-windows = ">=0.24.1, <0.25.0"
+
+# The images' C library, runner and implementations: the group that holds openkal 0.27.4.
+[target.'cfg(os = "openkal")']
+platform = "openkal-platform@0.33.12"
 
 [dev-dependencies]
 mcpplibs.mtest = "0.11.6"
+# What the test programs share (tests/support).
+luban.subos-test-support = { path = "tests/support" }
