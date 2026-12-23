@@ -33,7 +33,8 @@ struct Exit {
         time           // its unit passed the time limit, and the guard ended it
     };
     How how;
-    int status;        // of one that returned
+    int status;        // of one that returned, its own; of another, the environment's number for what ended it
+                       // (a signal's), 0 where it has none
 };
 
 struct Member {
@@ -233,7 +234,7 @@ struct Unit::State {
                     : terminated == kal::process::terminated_limit ? How::memory
                     : by_time                                      ? How::time
                                                                    : How::terminated,
-                    terminated == 0 ? status : 0};
+                    status};
         // An ended program counts among its unit's until its handle is released.
         kal::process::close(*start.first);
         start.first.reset();
