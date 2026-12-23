@@ -131,8 +131,9 @@ The order of stopping is the caller's: `ask_stop`, `wait` for as long as it choo
 A kept unit is asked for wherever it is claimed; where this program cannot keep one, the unit is `grouped` and
 says so. A program that a service of the system starts when asked is in no unit of the asker's.
 
-A guard that ends ends nothing: the unit runs on, its reference still observes it, and a program the job was sent
-to still pauses and ends it.
+A guard that ends ends nothing: the unit runs on, and a program the job was sent to still pauses and ends it. Its
+reference still observes it, except where the name of a unit goes with its last holder (Windows): `observe` then says
+that it cannot be told, never that the unit is empty.
 
 ## Limits
 

@@ -261,8 +261,13 @@ UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLea
     // The guard is gone; what it guarded goes on.
     expect(fatal(counts(here / "counter")));
     expect(goes_on(here / "counter"));
+    // A reference to it says so, or that it cannot be told any more where the name of a unit goes with its
+    // last holder. That the unit is empty it does not say.
     const std::string reference = read(here / "reference");
-    if (reference != "none") expect(must(observe(reference)) == Seen::occupied);
+    if (reference != "none") {
+        const auto seen = must(observe(reference));
+        expect(seen == Seen::occupied || seen == Seen::unobservable) << static_cast<int>(seen);
+    }
 
     if (send) {
         char byte = 0;
@@ -272,6 +277,7 @@ UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLea
         kal::close(kal_handle{kal::kind::conn, mine.h});
         if (e == kal_ok && carried.kind == kal::kind::job) {
             auto received = Unit::received(kal_job{carried.h});
+            if (reference != "none") expect(must(observe(reference)) == Seen::occupied);    // it has a holder
             expect(ge(listed(received), 1uz));
             expect(!received.wait().has_value());
             must(received.pause());
