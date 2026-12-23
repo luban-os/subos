@@ -118,7 +118,8 @@ Every start is a unit, and the guard is not in it.
 | `reference` | a value to find the unit again with; `observe` says whether a program is in it |
 | `job` | the unit, to send to another program in a message; `Unit::received` takes it. Kept units only |
 
-The order of stopping is the caller's: `ask_stop`, `wait` for as long as it chooses, `stop`.
+The order of stopping is the caller's: `ask_stop`, `wait` for as long as it chooses, `stop`. While one thread waits,
+others may do the rest.
 
 **Who is in it** (`Unit::belonging`):
 

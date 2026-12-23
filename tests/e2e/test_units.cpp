@@ -177,6 +177,33 @@ UTest Unit__AProgramAskedToEndEndsAsItWill{"Unit.AProgramAskedToEndEndsAsItWill"
     expect(eq(must(paused.wait()).status, 7));
 }};
 
+UTest Unit__OneWaitsWhileOthersActOnIt{"Unit.OneWaitsWhileOthersActOnIt", tag{"subos"}, clause{"SUBOS-UNIT-STOP"}, [] {
+    auto running = direct();
+    const auto here = scratch_dir();
+    for (int round = 0; round < 8; ++round) {
+        const auto counter = here / std::format("counter{}", round);
+        auto unit = must(running.start(again("count", {counter.string()})));
+        std::optional<Exit> ended;
+        std::thread waits {[&] { ended = must(unit.wait()); }};
+        expect(fatal(counts(counter)));
+        std::vector<std::thread> others;
+        for (int i = 0; i < 3; ++i)
+            others.emplace_back([&unit] {
+                for (int k = 0; k < 20; ++k) {
+                    static_cast<void>(unit.members());
+                    static_cast<void>(unit.empty());
+                    static_cast<void>(unit.ask_stop());    // this program takes no requests, or it ends by one
+                }
+            });
+        must(unit.stop());
+        for (auto& t : others) t.join();
+        waits.join();
+        expect(fatal(ended.has_value()));
+        expect(ended->how == Exit::How::terminated);
+        must(unit.stop());    // of one that has ended: nothing is left to do
+    }
+}};
+
 UTest Unit__MembersAndUsageAreThoseOfTheUnit{"Unit.MembersAndUsageAreThoseOfTheUnit", tag{"subos"}, clause{"SUBOS-UNIT-MEMBERS"}, [] {
     auto running = direct();
     const auto here = scratch_dir();

@@ -65,7 +65,8 @@ enum class Seen : std::uint8_t {
 using Reference = std::string;
 std::expected<Seen, Failure> observe(std::string_view reference);
 
-// A copy of a Unit is the same unit. Releasing the last one ends nothing.
+// A copy of a Unit is the same unit. Releasing the last one ends nothing. While one thread waits for the
+// program, others may do everything else.
 class Unit {
 public:
     // What a start gives its unit (Running::start).
@@ -182,6 +183,7 @@ std::expected<std::vector<kal_u64>, int> identifiers(kal_job job) {
 }  // namespace
 
 struct Unit::State {
+    std::mutex                   lock;     // of what is below, but for the job; not held while waiting
     Start                        start;
     std::optional<std::uint64_t> until;    // on the monotonic clock
     std::optional<Exit>          exit;
@@ -205,15 +207,31 @@ struct Unit::State {
         return false;
     }
 
-    // Taken back where the unit has no program left; a unit that still has one keeps it.
+    // The program's handle, which stays while somebody waits: only the end of a wait releases it.
+    std::optional<kal_process> first() {
+        const std::scoped_lock held{lock};
+        return start.first;
+    }
+    std::optional<Exit> known() {
+        const std::scoped_lock held{lock};
+        return exit;
+    }
+    std::optional<std::uint64_t> deadline() {
+        const std::scoped_lock held{lock};
+        return until;
+    }
+
+    // Taken back where the unit has no program left; a unit that still has one keeps it. Under the lock.
     void take_back_terminal() {
         if (start.terminal && kal_process_job_foreground(*start.terminal, nullptr) == kal_ok) start.terminal.reset();
     }
 
-    Exit ended(int status, int terminated) {
+    Exit ended(int status, int terminated, bool by_time = false) {
         using How = Exit::How;
+        const std::scoped_lock held{lock};
         exit = Exit{terminated == 0                                ? How::returned
                     : terminated == kal::process::terminated_limit ? How::memory
+                    : by_time                                      ? How::time
                                                                    : How::terminated,
                     terminated == 0 ? status : 0};
         // An ended program counts among its unit's until its handle is released.
@@ -223,15 +241,12 @@ struct Unit::State {
         return *exit;
     }
 
-    std::expected<std::optional<Exit>, Failure> end_for_time() {
+    std::expected<std::optional<Exit>, Failure> end_for_time(kal_process first) {
         const int stopped = kal_process_job_terminate(start.job);
         if (stopped != kal_ok && !empty()) return said(stopped, "ending the unit whose time has passed");
         int status = 0, terminated = 0;
-        if (const int e = kal_process_wait(*start.first, &status, &terminated); e != kal_ok) return said(e, "waiting for the program");
-        const bool by_time = terminated != 0 && terminated != kal::process::terminated_limit;
-        ended(status, terminated);
-        if (by_time) exit->how = Exit::How::time;
-        return exit;
+        if (const int e = kal_process_wait(first, &status, &terminated); e != kal_ok) return said(e, "waiting for the program");
+        return ended(status, terminated, true);
     }
 };
 
@@ -241,8 +256,9 @@ Unit Unit::received(kal_job job) { return Unit{Start{job, std::nullopt, Belongin
 
 std::expected<std::optional<Exit>, Failure> Unit::wait(std::chrono::nanoseconds up_to) {
     auto& s = *state_;
-    if (s.exit) return s.exit;
-    if (!s.start.first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
+    if (const auto exit = s.known()) return exit;
+    const auto first = s.first();
+    if (!first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
     const std::uint64_t span = up_to.count() > 0 ? static_cast<std::uint64_t>(up_to.count()) : 0;
     const std::uint64_t begun = kal_time_monotonic();
     for (;;) {
@@ -250,24 +266,25 @@ std::expected<std::optional<Exit>, Failure> Unit::wait(std::chrono::nanoseconds 
         const std::uint64_t spent = now - begun;
         // No bound is zero, which openkal takes for none.
         std::uint64_t bound = spent < span ? span - spent : 1;
-        if (s.until) bound = now < *s.until ? std::min(bound, *s.until - now) : 1;
+        if (const auto until = s.deadline()) bound = now < *until ? std::min(bound, *until - now) : 1;
         int status = 0, terminated = 0;
         // Asked first: a program that ended within its time is not one the time ended, however late it is asked.
-        const int e = kal_timeout_wait_process(*s.start.first, bound, &status, &terminated);
+        const int e = kal_timeout_wait_process(*first, bound, &status, &terminated);
         if (e == kal_ok) return s.ended(status, terminated);
         if (e != kal_err_again) return said(e, "waiting for the program");
-        if (s.until && kal_time_monotonic() >= *s.until) return s.end_for_time();
+        if (const auto until = s.deadline(); until && kal_time_monotonic() >= *until) return s.end_for_time(*first);
         if (spent >= span) return std::optional<Exit>{};
     }
 }
 
 std::expected<Exit, Failure> Unit::wait() {
     auto& s = *state_;
-    if (s.exit) return *s.exit;
-    if (!s.start.first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
-    if (!s.until) {
+    if (const auto exit = s.known()) return *exit;
+    const auto first = s.first();
+    if (!first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
+    if (!s.deadline()) {
         int status = 0, terminated = 0;
-        if (const int e = kal_process_wait(*s.start.first, &status, &terminated); e != kal_ok) return said(e, "waiting for the program");
+        if (const int e = kal_process_wait(*first, &status, &terminated); e != kal_ok) return said(e, "waiting for the program");
         return s.ended(status, terminated);
     }
     for (;;) {
@@ -291,6 +308,7 @@ std::expected<void, Failure> Unit::resume() {
 
 std::expected<void, Failure> Unit::ask_stop() {
     auto& s = *state_;
+    const std::scoped_lock held{s.lock};    // the program's handle is not released meanwhile
     if (s.exit) return {};
     if (!s.start.first) return said(Cause::unsupported, "asking a unit to end: its program was not started by this one");
     if (!kal::process::has(kal::process::terminate_asks)) return said(Cause::unsupported, "nothing here asks a program to end");
@@ -301,6 +319,7 @@ std::expected<void, Failure> Unit::ask_stop() {
 std::expected<void, Failure> Unit::stop() {
     auto& s = *state_;
     if (const int e = kal_process_job_terminate(s.start.job); e != kal_ok && !s.empty()) return said(e, "ending the unit");
+    const std::scoped_lock held{s.lock};
     s.until.reset();    // ended by its holder, not by its time
     s.take_back_terminal();
     return {};
@@ -309,9 +328,10 @@ std::expected<void, Failure> Unit::stop() {
 bool Unit::empty() const { return state_->empty(); }
 
 std::expected<Members, Failure> Unit::members() const {
-    const auto& s = *state_;
+    auto& s = *state_;
     Members out{{}, s.start.belonging, kal::process::has(kal::process::job_members)};
     if (!out.listed) {
+        const std::scoped_lock held{s.lock};
         if (s.start.first) out.programs.push_back({id_of(*s.start.first), name_of(*s.start.first)});
         return out;
     }
