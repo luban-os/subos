@@ -131,6 +131,21 @@ UTest Environment__WhereNothingIsHeldAPathIsHad{"Environment.WhereNothingIsHeldA
     expect(wider(outer, inner).empty());
 }};
 
+// A place within another has its name: what it covers is not to be had by naming where that comes from.
+UTest Environment__WhatAnotherPlaceCoversIsNotGivenInside{"Environment.WhatAnotherPlaceCoversIsNotGivenInside", tag{"subos"}, clause{"SUBOS-NEVER-WIDER"}, [] {
+    const auto asked = [](std::string from, std::vector<std::string> hidden = {}) {
+        auto e = *preset("confined"), inner = e;
+        e.places     = {{.at = "/docs", .from = "host:/srv/docs"}, {.at = "/docs/keys", .from = "empty:keys"}};
+        inner.places = {{.at = "/work", .from = std::move(from), .hidden = std::move(hidden)}};
+        return wider(e, inner) | std::views::transform(&Problem::where) | std::ranges::to<Said>();
+    };
+    expect(eq(asked("host:/srv/docs/public"), Said{}));
+    expect(eq(asked("host:/srv/docs/keys"), Said{"places[/work]"}));
+    expect(eq(asked("host:/srv/docs/keys/mine"), Said{"places[/work]"}));
+    expect(eq(asked("host:/srv/docs"), Said{"places[/work]/keys"}));
+    expect(eq(asked("host:/srv/docs", {"keys"}), Said{}));
+}};
+
 UTest Environment__WhatIsHiddenOrReadOnlyStaysSo{"Environment.WhatIsHiddenOrReadOnlyStaysSo", tag{"subos"}, clause{"SUBOS-NEVER-WIDER"}, [] {
     const auto app = [](auto&& change) {
         return inside_work([&](auto& e) { e.places.resize(1), change(e.places[0]); });
@@ -174,7 +189,10 @@ UTest Environment__InASmallWorldNothingMoreCanBeReadOrWritten{"Environment.InASm
             for (const auto& p : e.places) {
                 const auto from = p.from.substr(4);
                 const auto any  = [&](const auto& list) { return std::ranges::any_of(list, [&](const auto& l) { return in(f, from + "/" + l); }); };
-                if (in(f, from) && !any(p.hidden) && (!to_write || (p.write && !any(p.read_only)))) files.insert(f);
+                if (!in(f, from) || any(p.hidden) || (to_write && (!p.write || any(p.read_only)))) continue;
+                // Another place further in has the name.
+                const auto name = p.at + f.substr(from.size());
+                if (std::ranges::none_of(e.places, [&](const Place& q) { return q.at != p.at && in(q.at, p.at) && in(name, q.at); })) files.insert(f);
             }
         return files;
     };
@@ -186,8 +204,10 @@ UTest Environment__InASmallWorldNothingMoreCanBeReadOrWritten{"Environment.InASm
     const auto make = [&](std::size_t places) {
         Environment e;
         e.name = "e";
+        static constexpr std::string_view names[] = {"/0", "/1", "/0/a", "/0/a/b", "/1/b"};
         for (std::size_t i = 0; i < places; ++i) {
-            Place p {.at = std::format("/{}", i), .from = "xfs:p", .write = below(3) != 0};
+            Place p {.at = std::string{names[below(5)]}, .from = "xfs:p", .write = below(3) != 0};
+            if (std::ranges::contains(e.places, p.at, &Place::at)) continue;
             if (below(2)) p.from += "/" + some_path(2);
             for (auto n = below(3); n > 0; --n) p.hidden.push_back(some_path(2));
             for (auto n = below(3); n > 0; --n) p.read_only.push_back(some_path(2));
@@ -203,7 +223,11 @@ UTest Environment__InASmallWorldNothingMoreCanBeReadOrWritten{"Environment.InASm
                        && std::ranges::includes(held(outer, true), held(inner, true));
         const bool allowed = wider(outer, inner).empty();
         expect(!allowed || less) << round;
-        if (outer.places.size() == 1) expect(eq(allowed, less)) << round;
+        // What covers a part of the inner's own is not counted in its favour.
+        const bool plain = std::ranges::none_of(inner.places, [&](const Place& p) {
+            return std::ranges::any_of(inner.places, [&](const Place& q) { return q.at != p.at && in(q.at, p.at); });
+        });
+        if (outer.places.size() == 1 && plain) expect(eq(allowed, less)) << round;
         ++(allowed ? given : refused);
     }
     expect(gt(given, 1'000));

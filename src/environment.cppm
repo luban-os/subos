@@ -47,6 +47,7 @@ struct Place {
     bool write { false };
     std::vector<std::string> hidden;       // paths in it that are not there for the program
     std::vector<std::string> read_only;    // paths in it that cannot be written, where it can be
+    bool operator==(const Place&) const = default;
 };
 
 // A limit not stated is none of its own: the one outside still holds for all that is inside.
@@ -54,6 +55,7 @@ struct Limits {
     std::optional<std::uint64_t>        memory_bytes;
     std::optional<std::uint32_t>        processors;
     std::optional<std::chrono::seconds> time;
+    bool operator==(const Limits&) const = default;
 };
 
 struct Environment {
@@ -74,6 +76,7 @@ struct Environment {
     // What it leaves behind.
     Changes changes { Changes::branch };
     Life    life { Life::task };
+    bool operator==(const Environment&) const = default;
 };
 
 struct Problem {
@@ -170,10 +173,18 @@ Source source_of(const Place& p) {
     return {from.substr(0, colon), from.substr(colon + 1)};
 }
 
-// Where `inner` is a part of `outer`, what it would give that `outer` does not.
-std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::string_view part) {
+// Where `inner` is a part of `outer`, what it would give that `outer` does not. `others` are the places beside
+// `outer`: one within it has its name there, and what it covers is not to be had.
+std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::string_view part, const std::vector<Place>& others) {
     std::vector<Problem> found;
     const auto here = std::format("places[{}]", inner.at);
+    const auto name = part.empty() ? outer.at : std::format("{}{}{}", outer.at, is_root(outer.at) ? "" : "/", part);
+    for (const auto& q : others) {
+        if (const auto within = below(q.at, outer.at); !within || within->empty()) continue;
+        if (below(name, q.at)) found.push_back({here, std::format("is another directory outside, at {}", q.at)});
+        else if (const auto rest = below(q.at, name); rest && !covered(*rest, inner.hidden))
+            found.push_back({std::format("{}/{}", here, *rest), "would be shown; another directory is there outside"});
+    }
     if (inner.write && !outer.write) found.push_back({here, "could be written; outside it can only be read"});
     if (covered(part, outer.hidden)) found.push_back({here, "is hidden outside"});
     if (inner.write && outer.write && covered(part, outer.read_only))
@@ -228,7 +239,7 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
             const auto [outer_kind, outer_path] = source_of(o);
             const auto part = kind == outer_kind ? below(path, outer_path) : std::nullopt;
             if (!part) continue;
-            auto here = wider_place(o, p, *part);
+            auto here = wider_place(o, p, *part, outer.places);
             if (!best || here.size() < best->size()) best = std::move(here);
         }
         if (best) std::ranges::move(*best, std::back_inserter(found));

@@ -97,6 +97,8 @@ public:
     std::expected<void, Failure> ask_stop();
     // Ends every program of the unit, paused or not.
     std::expected<void, Failure> stop();
+    // Another limit from now on. One below what the unit uses ends it, where the system holds it.
+    std::expected<void, Failure> limit_memory(std::uint64_t bytes);
 
     bool                              empty() const;       // no program is in it; false where that cannot be told
     std::expected<Members, Failure>   members() const;
@@ -323,6 +325,12 @@ std::expected<void, Failure> Unit::stop() {
     const std::scoped_lock held{s.lock};
     s.until.reset();    // ended by its holder, not by its time
     s.take_back_terminal();
+    return {};
+}
+
+std::expected<void, Failure> Unit::limit_memory(std::uint64_t bytes) {
+    if (const int e = kal_process_job_limit(state_->start.job, kal::process::limit_memory, bytes); e != kal_ok && !state_->empty())
+        return said(e, "limiting the unit's memory");
     return {};
 }
 
