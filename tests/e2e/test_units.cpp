@@ -298,9 +298,15 @@ UTest Unit__TheGuardEndsAUnitWhoseTimeHasPassed{"Unit.TheGuardEndsAUnitWhoseTime
     expect(ended.how == Exit::How::time);
     expect(took >= milliseconds{900} && took < seconds{15});
     expect(stays(here / "counter"));
-    // Within its time, a program ends as it does.
+    // Within its time, a program ends as it does, however late it is waited for; and what its holder ended
+    // was not ended by the time.
     auto quick = must(running.start(again("exit", {"0"})));
+    auto held = must(running.start(again("count", {(here / "held").string()})));
+    expect(fatal(counts(here / "held")));
+    must(held.stop());
+    std::this_thread::sleep_for(milliseconds{1100});
     expect(must(quick.wait()).how == Exit::How::returned);
+    expect(must(held.wait()).how == Exit::How::terminated);
 }};
 
 UTest Unit__AUnitPastItsMemoryIsEnded{"Unit.AUnitPastItsMemoryIsEnded", tag{"subos"}, clause{"SUBOS-UNIT-LIMITS"}, [] {

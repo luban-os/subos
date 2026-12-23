@@ -246,14 +246,16 @@ std::expected<std::optional<Exit>, Failure> Unit::wait(std::chrono::nanoseconds 
     const std::uint64_t begun = kal_time_monotonic();
     for (;;) {
         const std::uint64_t now = kal_time_monotonic();
-        if (s.until && now >= *s.until) return s.end_for_time();
         const std::uint64_t spent = now - begun;
+        // No bound is zero, which openkal takes for none.
         std::uint64_t bound = spent < span ? span - spent : 1;
-        if (s.until) bound = std::min(bound, *s.until - now);
+        if (s.until) bound = now < *s.until ? std::min(bound, *s.until - now) : 1;
         int status = 0, terminated = 0;
+        // Asked first: a program that ended within its time is not one the time ended, however late it is asked.
         const int e = kal_timeout_wait_process(*s.start.first, bound, &status, &terminated);
         if (e == kal_ok) return s.ended(status, terminated);
         if (e != kal_err_again) return said(e, "waiting for the program");
+        if (s.until && kal_time_monotonic() >= *s.until) return s.end_for_time();
         if (spent >= span) return std::optional<Exit>{};
     }
 }
@@ -298,6 +300,7 @@ std::expected<void, Failure> Unit::ask_stop() {
 std::expected<void, Failure> Unit::stop() {
     auto& s = *state_;
     if (const int e = kal_process_job_terminate(s.start.job); e != kal_ok && !s.empty()) return said(e, "ending the unit");
+    s.until.reset();    // ended by its holder, not by its time
     s.take_back_terminal();
     return {};
 }
