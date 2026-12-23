@@ -30,13 +30,11 @@ struct Places {
         given.push_back({at, dirs.back().get()});
         return *this;
     }
-    Places& add(const fs::path& directory, bool write = false) { return add(directory, at_of(directory), write); }
+    Places& add(const fs::path& directory, bool write = false) { return add(directory, directory.string(), write); }
     // What this program is made of, which one started with places loads itself from.
     Places& own() {
-        for (const auto& part : mcpplibs::mtest::self_command()) {
-            const fs::path dir = fs::path{part}.parent_path();
-            if (!std::ranges::contains(environment.places, dir.string(), &Place::at)) add(dir, dir.string());
-        }
+        for (const auto& dir : own_directories())
+            if (!std::ranges::contains(environment.places, dir.string(), &Place::at)) add(dir);
         return *this;
     }
     // What a program needs to run where nothing else is found.
@@ -107,7 +105,7 @@ std::string held_in(kal_dir d, std::string_view name) {
 // A project and a branch of it, and a directory outside both.
 struct Project {
     fs::path here, project, branch, outside;
-    Project() : here(temp_dir()), project(here / "project"), branch(here / "branch"), outside(here / "outside") {
+    Project() : here(scratch_dir()), project(here / "project"), branch(here / "branch"), outside(here / "outside") {
         write(project / "seen", "original");
         write(project / "tests" / "t", "a test");
         write(branch / "seen", "branched");
@@ -120,7 +118,7 @@ struct Project {
 
 UTest Views__ABranchTakesTheNameOfTheProject{"Views.ABranchTakesTheNameOfTheProject", tag{"subos"}, clause{"SUBOS-BRANCH"}, [] {
     const Project p;
-    const std::string at = at_of(p.project), seen = "read:" + at + "/seen", made = "write:" + at + "/made-by-name";
+    const std::string at = p.project.string(), seen = "read:" + at + "/seen", made = "write:" + at + "/made-by-name";
     Places places{"branch"};
     places.add(p.branch, at, true).own();
 
@@ -162,7 +160,7 @@ UTest Views__ADirectoryKeptApartIsSeenAtTheProjectsName{"Views.ADirectoryKeptApa
     if (e == kal_err_not_supported) skip("these two directories cannot be kept apart");
     expect(fatal(e == kal_ok)) << e;
     const Dir held{apart};
-    const std::string at = at_of(p.project), seen = "read:" + at + "/seen", made = "write:" + at + "/made",
+    const std::string at = p.project.string(), seen = "read:" + at + "/seen", made = "write:" + at + "/made",
                       test = "write:" + at + "/tests/t";
 
     auto environment = *preset("branch");
@@ -186,7 +184,7 @@ UTest Views__WhatIsOnlyReadStaysSoWithinWhatIsWritten{"Views.WhatIsOnlyReadStays
     if (!abilities().names) skip("nothing here puts a directory at a name, so a part of one cannot be covered");
     const Project p;
     write(p.here / "reference" / "r", "reference");
-    const std::string at = at_of(p.branch);
+    const std::string at = p.branch.string();
     Places places{"branch"};
     places.add(p.branch, true);
     places.last().read_only = {"tests"};
@@ -194,7 +192,7 @@ UTest Views__WhatIsOnlyReadStaysSoWithinWhatIsWritten{"Views.WhatIsOnlyReadStays
     places.own();
     auto running = opened(places.open());
     const std::string test = "write:" + at + "/tests/new", inside = "write:tests/newer",
-                      reference = "write:" + at_of(p.here / "reference") + "/new", own = "write:" + at + "/own";
+                      reference = "write:" + (p.here / "reference").string() + "/new", own = "write:" + at + "/own";
     auto answers = seen_by(running, at, p.branch, {test, inside, reference, own, "read:tests/t"});
     expect(eq(answers[test], std::string{"no"}) && eq(answers[inside], std::string{"no"}));
     expect(eq(answers[reference], std::string{"no"}) && eq(answers[own], std::string{"yes"}));
@@ -205,7 +203,7 @@ UTest Views__WhatIsOnlyReadStaysSoWithinWhatIsWritten{"Views.WhatIsOnlyReadStays
 UTest Views__WhatDoesNotFitTheEnvironmentIsNotOpened{"Views.WhatDoesNotFitTheEnvironmentIsNotOpened", tag{"subos"}, clause{"SUBOS-PLACES-AS-STATED"}, [] {
     const Project p;
     write(p.branch / "secrets" / "key", "key");
-    const std::string at = at_of(p.branch), here = std::format("places[{}]", at);
+    const std::string at = p.branch.string(), here = std::format("places[{}]", at);
     const auto opening = [&](const std::function<void(Places&)>& change) {
         Places places{"branch"};
         places.add(p.branch, true);
@@ -246,7 +244,7 @@ UTest Views__AConfinedProgramFindsOnlyWhatItIsGiven{"Views.AConfinedProgramFinds
     expect(fatal(other.has_value()));
     const auto id = other->members().value().programs.at(0).id;
 
-    const std::string at = at_of(p.branch), secret = "read:" + (p.outside / "secret").string(),
+    const std::string at = p.branch.string(), secret = "read:" + (p.outside / "secret").string(),
                       beside = "write:" + (p.outside / "new").string(), system = "write:/usr/subos-probe",
                       connect = "connect:" + std::to_string(listening.port()), reach = "reach:" + std::to_string(id);
     const std::vector<std::string> steps{"read:seen", "write:made", secret, beside, system, connect, "loopback:", reach};

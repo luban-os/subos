@@ -83,7 +83,8 @@ other place, and `proc` and `dev`.
 
 ## Places
 
-- A place is a directory. Places are granted parent before child; a place inside another covers that part.
+- A place is a directory at a path from a root: `/work`, or `C:/work` where names are beneath volumes. Places are
+  granted parent before child; a place inside another covers that part.
 - `write = false` is held by handing over a read-only handle.
 - `read_only` parts of a written place are held by granting each over it. A part that is not a directory of its
   own, or is reached through a link, is refused: it could not be held.
@@ -110,7 +111,7 @@ Every start is a unit, and the guard is not in it.
 | | |
 |---|---|
 | `wait` | the end of the program that was started: its status, or that it was ended, by a limit or otherwise |
-| `ask_stop` | asks that program; what it started is its to pass it on to. A paused one learns of it when resumed |
+| `ask_stop` | asks that program; what it started is its to pass it on to. A paused one learns of it when resumed; one that takes no requests is ended. Refused where no program hears of a request (`Abilities::asks_to_end`) |
 | `stop` | ends every program of the unit, paused or not |
 | `pause`, `resume` | when `pause` returns, no program of the unit runs |
 | `members`, `usage` | those of this unit |

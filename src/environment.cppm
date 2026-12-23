@@ -124,7 +124,7 @@ std::vector<Problem> problems(const Environment& e) {
     std::set<std::string_view> seen;
     for (const auto& p : e.places) {
         const auto here = std::format("places[{}]", p.at);
-        if (!absolute_path(p.at)) say(here, "is not an absolute path without `.`, `..` or a slash at its end");
+        if (!absolute_path(p.at)) say(here, "is not a path from a root, `/` or a volume's `C:/`, without `.`, `..` or a slash at its end");
         if (!seen.insert(p.at).second) say(here, "is there twice");
         const auto colon = p.from.find(':');
         if (colon == p.from.npos || colon == 0 || colon + 1 == p.from.size())

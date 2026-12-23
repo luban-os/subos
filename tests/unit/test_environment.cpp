@@ -45,9 +45,11 @@ UTest Environment__ADefinitionThatCannotBeMeantIsSaid{"Environment.ADefinitionTh
         change(e);
         return where(problems(e));
     };
-    for (const auto at : {"", "work", "/work/", "//work", "/work/../etc", "/./work", "/work//src"})
+    for (const auto at : {"", "work", "/work/", "//work", "/work/../etc", "/./work", "/work//src", "C:", "C:work", "C:/work/", "C:\\work", "1:/work"})
         expect(eq(with([&](auto& e) { e.places[1].at = at; }), Said{std::format("places[{}]", at)})) << at;
-    expect(with([](auto& e) { e.places[1].at = "/"; }).empty());
+    // From the root, or from a volume's where names are beneath volumes.
+    for (const auto at : {"/", "/work", "C:/", "d:/work/src"})
+        expect(with([&](auto& e) { e.places[1].at = at; }).empty()) << at;
     expect(eq(with([](auto& e) { e.places[1].at = "/home/me/app"; }), Said{"places[/home/me/app]"}));
     for (const auto from : {"", "xfs", ":app", "xfs:", "xfs:../app", "host:/srv/", "host://srv", "xfs:a//b"})
         expect(eq(with([&](auto& e) { e.places[1].from = from; }), Said{"places[/docs].from"})) << from;

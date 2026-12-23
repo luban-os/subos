@@ -96,29 +96,15 @@ std::expected<std::optional<kal_node_info>, int> look(kal_dir d, std::string_vie
     return info;
 }
 
-// Where `path` is among the directories the guard was given: the one whose name is the longest that holds it.
+// Where `path` is among the directories the guard holds.
 struct Within {
     kal_dir     base;
     std::string rest;    // `.` for the directory itself
 };
 std::optional<Within> among_own(std::string_view path) {
-    std::optional<Within> best;
-    std::size_t longest = 0;
-    std::array<char, 4096> name {};
-    for (kal_uintptr i = 0; i < kal_fs_preopen_count(); ++i) {
-        kal_dir d {};
-        kal_uintptr n = 0;
-        if (kal_fs_preopen(i, &d, name.data(), name.size(), &n) != kal_ok || n == 0 || n > name.size()) continue;
-        std::string_view top {name.data(), n};
-        while (!top.empty() && (top.back() == '/' || top.back() == '\\')) top.remove_suffix(1);
-        if (!path.starts_with(top) || (path.size() > top.size() && path[top.size()] != '/' && path[top.size()] != '\\')) continue;
-        if (best && top.size() < longest) continue;
-        auto rest = path.substr(top.size());
-        while (!rest.empty() && (rest.front() == '/' || rest.front() == '\\')) rest.remove_prefix(1);
-        longest = top.size();
-        best = Within{d, rest.empty() ? "." : std::string{rest}};
-    }
-    return best;
+    const auto at = kal::fs::locate(path.data(), path.size());
+    if (at.base.h == 0) return std::nullopt;
+    return Within{at.base, at.rest == path.size() ? "." : std::string{path.substr(at.rest)}};
 }
 
 // Whether the guard finds `directory` itself at the name `at`.
@@ -190,7 +176,7 @@ struct Running::State {
         const auto sub  = open_below(directory, path);
         const auto held = sub ? read_only(*sub) : std::nullopt;
         if (!held) return say(where, "cannot be held read-only here");
-        shown.push_back({place.at == "/" ? "/" + path : place.at + "/" + path, *held, false});
+        shown.push_back({place.at + (is_root(place.at) ? "" : "/") + path, *held, false});
     }
 
     void place(const Place& p, kal_dir directory) {
@@ -344,7 +330,7 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         const auto node = own ? look(own->base, own->rest, true) : std::nullopt;
         const bool nameable = !plan.view || plan.confine || (own && node && *node);
         // A root that is the program's own stays first.
-        if (nameable) grants.insert(grants.begin() + (s.shown.front().at == "/" ? 1 : 0), {in, work.data(), work.size()});
+        if (nameable) grants.insert(grants.begin() + (is_root(s.shown.front().at) ? 1 : 0), {in, work.data(), work.size()});
     }
 
     const std::vector<std::string> arguments = program.arguments.empty() ? std::vector{program.path} : program.arguments;

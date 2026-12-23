@@ -293,7 +293,7 @@ std::expected<void, Failure> Unit::ask_stop() {
     auto& s = *state_;
     if (s.exit) return {};
     if (!s.start.first) return said(Cause::unsupported, "asking a unit to end: its program was not started by this one");
-    if (!kal::process::has(kal::process::terminate)) return said(Cause::unsupported, "nothing here asks a program to end");
+    if (!kal::process::has(kal::process::terminate_asks)) return said(Cause::unsupported, "nothing here asks a program to end");
     if (const int e = kal_process_terminate(*s.start.first); e != kal_ok) return said(e, "asking the program to end");
     return {};
 }

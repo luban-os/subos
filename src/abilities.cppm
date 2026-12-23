@@ -16,7 +16,7 @@ enum class Held : std::uint8_t {
 struct Abilities {
     // A unit: a set of programs started together, and ended together.
     bool units { false };
-    bool asks_to_end { false };      // one program can be asked to end
+    bool asks_to_end { false };      // a program that takes requests over is asked, and ends as it will
     bool kept_units { false };       // no ordinary step of a program takes it out of its unit
     bool units_hold { false };       // no step of its own at all does
     bool lists_members { false };
@@ -55,7 +55,7 @@ Abilities abilities() {
     const auto has = [&](process::props one) { return claimed.has(one); };
     return {
         .units              = has(process::job),
-        .asks_to_end        = has(process::terminate),
+        .asks_to_end        = has(process::terminate_asks),
         .kept_units         = has(process::keep_unit),
         .units_hold         = has(process::unit_held),
         .lists_members      = has(process::job_members),

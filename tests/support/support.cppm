@@ -10,7 +10,7 @@ export import mcpplibs.mtest;
 
 export namespace support {
 
-using mcpplibs::mtest::expect, mcpplibs::mtest::fatal, mcpplibs::mtest::skip, mcpplibs::mtest::temp_dir;
+using mcpplibs::mtest::expect, mcpplibs::mtest::fatal, mcpplibs::mtest::skip;
 namespace fs = std::filesystem;
 using std::chrono::milliseconds, std::chrono::seconds;
 
@@ -38,28 +38,22 @@ std::uintmax_t size_of(const fs::path& file) {
     return e ? 0 : n;
 }
 
+// A path as this program writes it. Where names are beneath volumes, what the system told it may have the other
+// separator.
+fs::path named(std::string text) {
+    if (text.size() > 1 && text[1] == ':') std::ranges::replace(text, '\\', '/');
+    return text;
+}
+fs::path scratch_dir() { return named(mcpplibs::mtest::temp_dir().string()); }
+
 // An owned directory handle of a directory the guard names by `path`.
 class Dir {
 public:
     explicit Dir(const fs::path& path) {
         const std::string name = path.string();
-        std::array<char, 4096> text {};
-        std::size_t longest = 0;
-        kal_dir base {};
-        std::string rest;
-        bool found = false;
-        for (kal_uintptr i = 0; i < kal_fs_preopen_count(); ++i) {
-            kal_dir d {};
-            kal_uintptr n = 0;
-            if (kal_fs_preopen(i, &d, text.data(), text.size(), &n) != kal_ok || n == 0 || n > text.size()) continue;
-            std::string_view top {text.data(), n};
-            while (!top.empty() && (top.back() == '/' || top.back() == '\\')) top.remove_suffix(1);
-            if (!name.starts_with(top) || (found && top.size() < longest)) continue;
-            auto left = std::string_view{name}.substr(top.size());
-            while (!left.empty() && (left.front() == '/' || left.front() == '\\')) left.remove_prefix(1);
-            base = d, longest = top.size(), rest = left.empty() ? "." : std::string{left}, found = true;
-        }
-        if (!found || kal_fs_open_dir(base, rest.data(), rest.size(), &dir_) != kal_ok)
+        const auto at = kal::fs::locate(name.data(), name.size());
+        const std::string rest = at.rest == name.size() ? "." : name.substr(at.rest);
+        if (at.base.h == 0 || kal_fs_open_dir(at.base, rest.data(), rest.size(), &dir_) != kal_ok)
             expect(fatal(false)) << "no directory " << name;
     }
     explicit Dir(kal_dir d) : dir_(d) {}
@@ -70,17 +64,20 @@ private:
     kal_dir dir_ {};
 };
 
-// The name a place of `path` is given: its own, where the form of this environment's names allows it.
-std::string at_of(const fs::path& path) {
-    const std::string s = path.string();
-    return s.starts_with('/') ? s : "/t/" + path.filename().string();
-}
-
 // --- what a case starts --------------------------------------------------------------------------
 
 // This test program again, as the child `name`, given `args`.
 std::vector<std::string> self(std::string_view name, std::vector<std::string> args = {}) {
-    return mcpplibs::mtest::child_command(name, args);
+    auto command = mcpplibs::mtest::child_command(name, args);
+    command.front() = named(command.front()).string();
+    return command;
+}
+
+// The directories of the files this program is made of.
+std::vector<fs::path> own_directories() {
+    std::vector<fs::path> all;
+    for (const auto& part : mcpplibs::mtest::self_command()) all.push_back(named(part).parent_path());
+    return all;
 }
 
 // The directories this program needs to start where nothing but what is given is found: the system's, those
@@ -97,7 +94,7 @@ std::vector<fs::path> needed() {
             if ((dir.filename() == "lib" || dir.filename() == "lib64") && dir.parent_path() != "/") dir = dir.parent_path();
             all.push_back(dir);
         }
-    for (const auto& part : mcpplibs::mtest::self_command()) all.push_back(fs::path{part}.parent_path());
+    all.append_range(own_directories());
 
     std::ranges::sort(all);
     std::vector<fs::path> out;
@@ -157,10 +154,9 @@ int start_again(const std::vector<std::string>& arguments, kal_job* job, kal_uin
     std::vector<const char*> argv;
     std::vector<kal_uintptr> lens;
     for (const auto& a : arguments) argv.push_back(a.data()), lens.push_back(a.size());
-    const std::string& path = arguments.front();
-    const std::string rest = path.substr(path.rfind('/', path.size()) + 1);
-    const std::string dir = path.substr(0, path.size() - rest.size() - 1);
-    const Dir base{fs::path{dir.empty() ? "/" : dir}};
+    const fs::path path {arguments.front()};
+    const std::string rest = path.filename().string();
+    const Dir base{path.parent_path()};
     kal_spawn how {};
     how.base = base.get();
     how.work = base.get();

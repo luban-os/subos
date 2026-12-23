@@ -1,6 +1,6 @@
 // luban.subos.core.path: paths as the definitions write them -- names between single slashes, no `.` and no
-// `..`, so that whether one is in another is a question about text. Used here only; `luban.subos.core` does
-// not bring it.
+// `..`, beneath `/` or beneath a volume (`C:/work`) where names are, so that whether one is in another is a
+// question about text. Used here only; `luban.subos.core` does not bring it.
 export module luban.subos.core.path;
 
 import std;
@@ -17,9 +17,19 @@ constexpr bool plain_path(std::string_view path) {
     }
 }
 
-constexpr bool absolute_path(std::string_view path) {
-    return path == "/" || (path.starts_with('/') && plain_path(path.substr(1)));
+// How much of `path` is its root: `/`, or a volume where names are beneath one, `C:/`; 0 where it has none.
+constexpr std::size_t root_of(std::string_view path) {
+    if (path.starts_with('/')) return 1;
+    const char volume = path.size() > 2 && path[1] == ':' && path[2] == '/' ? path[0] : '\0';
+    return (volume >= 'A' && volume <= 'Z') || (volume >= 'a' && volume <= 'z') ? 3 : 0;
 }
+
+constexpr bool absolute_path(std::string_view path) {
+    const auto root = root_of(path);
+    return root != 0 && (path.size() == root || plain_path(path.substr(root)));
+}
+
+constexpr bool is_root(std::string_view path) { return !path.empty() && root_of(path) == path.size(); }
 
 // What is left of `path` below `directory`: nothing when it is not in it, empty when it is it.
 constexpr std::optional<std::string_view> below(std::string_view path, std::string_view directory) {

@@ -56,6 +56,8 @@ std::expected<Plan, std::vector<Problem>> plan(const Environment& environment, c
 
 module :private;
 
+import luban.subos.core.path;
+
 namespace luban::subos {
 
 namespace {
@@ -96,8 +98,8 @@ struct Planning {
         plan.view = plan.confine || (a.names && !e.places.empty());
         if (!e.places.empty() && !a.grants) refuse("places", "no program can be given a directory here", std::string{kMachine});
         for (const auto& p : e.places)
-            if (p.at == "/" && !plan.confine)
-                refuse("places[/]", "the root can be covered only for a confined program", "state isolation = kernel, or name directories");
+            if (is_root(p.at) && !plan.confine)
+                refuse(std::format("places[{}]", p.at), "the root can be covered only for a confined program", "state isolation = kernel, or name directories");
         if (plan.view || e.places.empty()) return;
         note("places", "are at their names only for a program that takes them from openkal; another finds them where the "
                        "given directory is",

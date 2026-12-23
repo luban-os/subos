@@ -81,11 +81,10 @@ UTest Unit__AProgramIsStartedAsItIsDescribed{"Unit.AProgramIsStartedAsItIsDescri
     // Asked again, the same answer.
     expect(eq(must(five.wait()).status, 5));
 
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto told = again("tell", {"one two", "three"});
     told.variables = {"SUBOS_A=given"};
-    told.work = at_of(here);
-    if (!told.work.starts_with(here.string())) told.work = here.string();
+    told.work = here.string();
     auto unit = must(running.start(told));
     expect(eq(must(unit.wait()).status, 0));
     expect(eq(read(here / "told"), std::string{"one two\nthree\ngiven\nno HOME\n"}));
@@ -93,7 +92,7 @@ UTest Unit__AProgramIsStartedAsItIsDescribed{"Unit.AProgramIsStartedAsItIsDescri
 
 UTest Unit__ARefusedStartStartsNothing{"Unit.ARefusedStartStartsNothing", tag{"subos"}, clause{"SUBOS-START-REFUSED"}, [] {
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     const auto missing = running.start(program({(here / "not-there").string()}));
     expect(fatal(!missing.has_value()));
     expect(missing.error().cause == Cause::not_found) << missing.error().what;
@@ -114,7 +113,7 @@ UTest Unit__ARefusedStartStartsNothing{"Unit.ARefusedStartStartsNothing", tag{"s
 UTest Unit__PauseStopsEveryProgramAndResumeLetsThemRun{"Unit.PauseStopsEveryProgramAndResumeLetsThemRun", tag{"subos"}, clause{"SUBOS-UNIT-PAUSE"}, [] {
     if (!abilities().pauses) skip("nothing here pauses a unit");
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     // Two programs, one started by the other.
     auto unit = must(running.start(again("family", {(here / "counter").string()})));
     expect(fatal(counts(here / "counter")));
@@ -136,7 +135,7 @@ UTest Unit__PauseStopsEveryProgramAndResumeLetsThemRun{"Unit.PauseStopsEveryProg
 UTest Unit__APausedUnitIsEndedWithoutBeingResumed{"Unit.APausedUnitIsEndedWithoutBeingResumed", tag{"subos"}, clause{"SUBOS-UNIT-STOP"}, [] {
     if (!abilities().pauses) skip("nothing here pauses a unit");
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto unit = must(running.start(again("family", {(here / "counter").string()})));
     expect(fatal(counts(here / "counter")));
     must(unit.pause());
@@ -151,7 +150,7 @@ UTest Unit__APausedUnitIsEndedWithoutBeingResumed{"Unit.APausedUnitIsEndedWithou
 UTest Unit__AProgramAskedToEndEndsAsItWill{"Unit.AProgramAskedToEndEndsAsItWill", tag{"subos"}, clause{"SUBOS-UNIT-STOP"}, [] {
     if (!abilities().asks_to_end || !kal::process::has(kal::process::stop_requested)) skip("nothing here asks a program to end");
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
 
     auto obeys = must(running.start(again("obey", {(here / "obeys").string()})));
     expect(fatal(eventually([&] { return fs::exists(here / "obeys"); })));
@@ -180,7 +179,7 @@ UTest Unit__AProgramAskedToEndEndsAsItWill{"Unit.AProgramAskedToEndEndsAsItWill"
 
 UTest Unit__MembersAndUsageAreThoseOfTheUnit{"Unit.MembersAndUsageAreThoseOfTheUnit", tag{"subos"}, clause{"SUBOS-UNIT-MEMBERS"}, [] {
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto unit = must(running.start(again("family", {(here / "counter").string()})));
     // Another unit is not counted with this one.
     auto other = must(running.start(again("count", {(here / "other").string()})));
@@ -208,7 +207,7 @@ UTest Unit__MembersAndUsageAreThoseOfTheUnit{"Unit.MembersAndUsageAreThoseOfTheU
 
 UTest Unit__WhatMadeItselfABackgroundServiceIsTheUnitsWhereItKeeps{"Unit.WhatMadeItselfABackgroundServiceIsTheUnitsWhereItKeeps", tag{"subos"}, clause{"SUBOS-UNIT-KEPT"}, [] {
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto unit = must(running.start(again("detach", {(here / "counter").string()})));
     expect(eq(must(unit.wait()).status, 0));
     // The program that was started has ended, and what it started goes on.
@@ -228,7 +227,7 @@ UTest Unit__WhatMadeItselfABackgroundServiceIsTheUnitsWhereItKeeps{"Unit.WhatMad
 
 UTest Unit__AReferenceSaysWhetherTheUnitHasAProgram{"Unit.AReferenceSaysWhetherTheUnitHasAProgram", tag{"subos"}, clause{"SUBOS-UNIT-REFERENCE"}, [] {
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto unit = must(running.start(again("count", {(here / "counter").string()})));
     expect(fatal(counts(here / "counter")));
     const auto reference = unit.reference();
@@ -246,7 +245,7 @@ UTest Unit__AReferenceSaysWhetherTheUnitHasAProgram{"Unit.AReferenceSaysWhetherT
 }};
 
 UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLeavesTheUnitRunning", tag{"subos"}, clause{"SUBOS-UNIT-GUARD"}, [] {
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     const bool send = abilities().transfers;
     kal_conn mine {}, theirs {};
     Streams streams {};
@@ -290,7 +289,7 @@ UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLea
 
 UTest Unit__TheGuardEndsAUnitWhoseTimeHasPassed{"Unit.TheGuardEndsAUnitWhoseTimeHasPassed", tag{"subos"}, clause{"SUBOS-UNIT-LIMITS"}, [] {
     auto running = direct({.time = seconds{1}});
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     const auto begun = std::chrono::steady_clock::now();
     auto unit = must(running.start(again("family", {(here / "counter").string()})));
     expect(!must(unit.wait(milliseconds{50})).has_value());
@@ -320,7 +319,7 @@ UTest Unit__AUnitPastItsMemoryIsEnded{"Unit.AUnitPastItsMemoryIsEnded", tag{"sub
 
 UTest Unit__ClosingEndsEverythingStartedThere{"Unit.ClosingEndsEverythingStartedThere", tag{"subos"}, clause{"SUBOS-UNIT-STOP"}, [] {
     auto running = direct();
-    const auto here = temp_dir();
+    const auto here = scratch_dir();
     auto one = must(running.start(again("family", {(here / "one").string()})));
     auto two = must(running.start(again("count", {(here / "two").string()})));
     expect(fatal(counts(here / "one") && counts(here / "two")));
