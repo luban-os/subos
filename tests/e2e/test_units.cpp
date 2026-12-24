@@ -52,8 +52,8 @@ bool stays(const fs::path& counter) {
 std::size_t listed(const Unit& unit) { return must(unit.members()).programs.size(); }
 
 // Starts a counter in a unit of its own, says where it is found and ends without ending it. Where a kept
-// unit can be sent, it goes to whoever is at the other end of the guard's input.
-const child kGuard{"guard", [](std::vector<std::string> a) {
+// unit can be sent, it goes to whoever is at the other end of the supervisor's input.
+const child kSupervisor{"supervisor", [](std::vector<std::string> a) {
     auto running = direct();
     auto unit = running.start(again("count", {a.at(0)}));
     if (!unit) return 1;
@@ -281,11 +281,11 @@ UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLea
         streams.in = kal::stream_of(kal_handle{kal::kind::conn, theirs.h});
     }
     auto running = direct();
-    auto guard = must(running.start(again("guard", {(here / "counter").string(), (here / "reference").string(), send ? "send" : "keep"}), streams));
+    auto supervisor = must(running.start(again("supervisor", {(here / "counter").string(), (here / "reference").string(), send ? "send" : "keep"}), streams));
     if (send) kal::close(kal_handle{kal::kind::conn, theirs.h});
-    const auto ended = must(guard.wait());
+    const auto ended = must(supervisor.wait());
     expect(fatal(ended.how == Exit::How::returned && ended.status == 0)) << ended.status;
-    // The guard is gone; what it guarded goes on.
+    // The supervisor is gone; what it held goes on.
     expect(fatal(counts(here / "counter")));
     expect(goes_on(here / "counter"));
     // A reference to it says so, or that it cannot be told any more where the name of a unit goes with its
@@ -312,7 +312,7 @@ UTest Unit__AGuardThatEndsFirstLeavesTheUnitRunning{"Unit.AGuardThatEndsFirstLea
             must(received.stop());
             expect(stays(here / "counter"));
         } else {
-            // A unit that could not be kept is not sent, and the guard said so by its status.
+            // A unit that could not be kept is not sent, and the supervisor said so by its status.
             expect(e != kal_ok) << e;
         }
     }

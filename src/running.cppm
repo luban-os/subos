@@ -21,12 +21,12 @@ struct Given {
 struct Program {
     std::string              path;         // absolute; outside every place only where the program is not confined
     std::vector<std::string> arguments;    // the first is the name it is told it has; empty: its path
-    std::vector<std::string> variables;    // NAME=value, all it has: nothing of the guard's is inherited
+    std::vector<std::string> variables;    // NAME=value, all it has: nothing of the supervisor's is inherited
     std::string              work;         // the directory it starts in; empty: the first place that can be written,
-                                           // else the first; where the guard is when there are no places
+                                           // else the first; where the supervisor is when there are no places
 };
 
-// Where the program's three streams go; a zero one is the guard's own (openkal).
+// Where the program's three streams go; a zero one is the supervisor's own (openkal).
 using Streams = kal_spawn_streams;
 
 class Running {
@@ -96,7 +96,7 @@ std::expected<std::optional<kal_node_info>, int> look(kal_dir d, std::string_vie
     return info;
 }
 
-// Where `path` is among the directories the guard holds.
+// Where `path` is among the directories the supervisor holds.
 struct Within {
     kal_dir     base;
     std::string rest;    // `.` for the directory itself
@@ -107,7 +107,7 @@ std::optional<Within> among_own(std::string_view path) {
     return Within{at.base, at.rest == path.size() ? "." : std::string{path.substr(at.rest)}};
 }
 
-// Whether the guard finds `directory` itself at the name `at`.
+// Whether the supervisor finds `directory` itself at the name `at`.
 bool is_at(std::string_view at, kal_dir directory) {
     const auto own = among_own(at);
     if (!own) return false;
@@ -123,9 +123,9 @@ std::string order_key(std::string_view at) {
     return key;
 }
 
-// The directories everything the guard finds is beneath: `/`; or each volume, and the root of the network's names.
+// The directories everything the supervisor finds is beneath: `/`; or each volume, and the root of the network's names.
 struct Top {
-    std::string name;    // as the guard has it, and gives it on: a volume is `C:`
+    std::string name;    // as the supervisor has it, and gives it on: a volume is `C:`
     std::string at;      // the path that is: `C:/`
     kal_dir     directory;
 };
@@ -278,7 +278,7 @@ struct Running::State {
 
     // --- one start ------------------------------------------------------------------------------
 
-    // The directory and the rest by which the guard names what the environment finds at `path`.
+    // The directory and the rest by which the supervisor names what the environment finds at `path`.
     std::expected<Within, Failure> resolve(std::string_view path, std::string_view what) const {
         if (const auto in = holding(shown, path)) return Within{in->first->directory, in->second.empty() ? "." : in->second};
         if (plan.confine) return std::unexpected(Failure{Cause::refused, std::format("{} {} is not in the environment", what, path)});
@@ -359,7 +359,7 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         if (nameable) grants.insert(grants.begin() + (is_root(s.shown.front().at) ? 1 : 0), {in, work.data(), work.size()});
     }
     // A program that asks openkal for its directories has these and no others: where it is not confined, what
-    // the guard finds is among them, last and beneath no place, so that a place has its name before it.
+    // the supervisor finds is among them, last and beneath no place, so that a place has its name before it.
     const auto tops = !grants.empty() && !plan.confine ? own_tops() : std::vector<Top>{};
     for (const auto& t : tops)
         if (!holding(s.shown, t.at)) grants.push_back({t.directory, t.name.data(), t.name.size()});

@@ -24,7 +24,7 @@ otherwise than it reads is in `Plan::notes`.
 
 | Preset | Found | Boundary | Changes | Needs |
 |---|---|---|---|---|
-| `direct` | all the guard finds | agreed | at once | units |
+| `direct` | all the supervisor finds | agreed | at once | units |
 | `branch` | the same, with a branch in each named directory's place | agreed | in the branch | units; to be at the same name, grants at their names |
 | `confined` | only the places | the kernel | the places' | grants at their names, confinement, programs outside held off, a network cut |
 | `system` | only the places, one of them at `/` | the kernel | stay | the same |
@@ -34,19 +34,19 @@ A preset has no directories: the caller adds them, the system's ones included.
 
 ### direct
 
-Every program the guard could start, with everything it finds. **Held:** nothing. The unit still ends, is paused
+Every program the supervisor could start, with everything it finds. **Held:** nothing. The unit still ends, is paused
 and counted together.
 
 ### branch
 
-Each place is found at its name (`KAL_SPAWN_GRANT_NAMES`, without confinement), and everything else as the guard
+Each place is found at its name (`KAL_SPAWN_GRANT_NAMES`, without confinement), and everything else as the supervisor
 finds it. **Held:** writes to a place go to the directory given for it; a place that is not written cannot be;
 a `read_only` part cannot be written. **Not held:** anything else. Other directories are written, the network and
 keys are reached, and a service of the system starts what it is asked to. It keeps a project from being changed
 by mistake; it is no boundary.
 
 A program that takes its directories from openkal, as an ok image does, is given the places and nothing else of
-the guard's. An image started with places loads itself from one of them, so the caller gives the directory it and
+the supervisor's. An image started with places loads itself from one of them, so the caller gives the directory it and
 its loader are in.
 
 **Where no name can be shown**, the plan has `view == false`, and a place is at its name only for a program that
@@ -110,7 +110,7 @@ What is stated is held or refused, whatever the boundary.
 
 ## A unit
 
-Every start is a unit, and the guard is not in it.
+Every start is a unit, and the supervisor is not in it.
 
 | | |
 |---|---|
@@ -136,7 +136,7 @@ others may do the rest.
 A kept unit is asked for wherever it is claimed; where this program cannot keep one, the unit is `grouped` and
 says so. A program that a service of the system starts when asked is in no unit of the asker's.
 
-A guard that ends ends nothing: the unit runs on, and a program the job was sent to still pauses and ends it. Its
+A supervisor that ends ends nothing: the unit runs on, and a program the job was sent to still pauses and ends it. Its
 reference still observes it, except where the name of a unit goes with its last holder (Windows): `observe` then says
 that it cannot be told, never that the unit is empty.
 
@@ -144,8 +144,8 @@ that it cannot be told, never that the unit is empty.
 
 | Limit | Held by |
 |---|---|
-| memory | openkal's limit on the unit: by the system, or by watching from the guard (`Plan::memory_held`) |
-| time | the guard, while it waits for the program; the unit is then ended. A guard that does not wait holds none |
+| memory | openkal's limit on the unit: by the system, or by watching from the supervisor (`Plan::memory_held`) |
+| time | the supervisor, while it waits for the program; the unit is then ended. A supervisor that does not wait holds none |
 | processors | nothing: a plan that states a number is refused. A machine has as many as it is given |
 
 ## Left to the caller
@@ -157,4 +157,4 @@ the outer one hides or only reads stays so wherever the inner place begins and w
 volume may take two for one; that the inner one hides it too, or only reads it, counts by its own letters alone, since a
 volume may not. A directory made for the inner one alone, which `wider` is told of, covers what it stands over.
 
-A terminal the guard holds in its foreground is given to the unit and taken back when it has no program left.
+A terminal the supervisor holds in its foreground is given to the unit and taken back when it has no program left.

@@ -46,7 +46,7 @@ fs::path named(std::string text) {
 }
 fs::path scratch_dir() { return named(mcpplibs::mtest::temp_dir().string()); }
 
-// An owned directory handle of a directory the guard names by `path`.
+// An owned directory handle of a directory the supervisor names by `path`.
 class Dir {
 public:
     explicit Dir(const fs::path& path) {

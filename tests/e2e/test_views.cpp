@@ -130,7 +130,7 @@ UTest Views__ABranchTakesTheNameOfTheProject{"Views.ABranchTakesTheNameOfTheProj
         expect(fs::exists(p.branch / "made") && fs::exists(p.branch / "made-by-name"));
         expect(!fs::exists(p.project / "made") && !fs::exists(p.project / "made-by-name"));
         expect(eq(read(p.project / "seen"), std::string{"original"}));
-        // The rest is as the guard finds it, also for a program that takes its directories from openkal, as an
+        // The rest is as the supervisor finds it, also for a program that takes its directories from openkal, as an
         // image does.
         const std::string outside = "read:" + (p.outside / "secret").string();
         expect(eq(seen_by(running, at, p.branch, {outside})[outside], std::string{"secret"}));

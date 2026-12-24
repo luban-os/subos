@@ -30,7 +30,7 @@ struct Exit {
         returned,      // it ended itself, with `status`
         terminated,    // something ended it
         memory,        // its unit passed the memory limit
-        time           // its unit passed the time limit, and the guard ended it
+        time           // its unit passed the time limit, and the supervisor ended it
     };
     How how;
     int status;        // of one that returned, its own; of another, the environment's number for what ended it

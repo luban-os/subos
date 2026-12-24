@@ -134,13 +134,13 @@ struct Planning {
                 refuse("limits.memory", "nothing here holds a unit to a number of bytes",
                        "state no limit, or ask for a machine with that much memory");
             if (a.memory == Held::by_watching)
-                note("limits.memory", "is held by the guard watching: a program may pass it for a moment, and a guard that ends holds it no more");
+                note("limits.memory", "is held by the supervisor watching: a program may pass it for a moment, and a supervisor that ends holds it no more");
         }
         if (e.limits.processors)
             refuse("limits.processors", "nothing holds a unit to a number of processors",
                    "state none, or ask for a machine, which has as many as it is given");
         if (e.limits.time)
-            note("limits.time", "is held by the guard while it waits for the program: a guard that ends takes it along");
+            note("limits.time", "is held by the supervisor while it waits for the program: a supervisor that ends takes it along");
     }
 
     void unit() {

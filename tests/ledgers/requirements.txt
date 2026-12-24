@@ -44,7 +44,7 @@ SUBOS-UNIT-KEPT
 # a unit's reference says whether a program is in it
 SUBOS-UNIT-REFERENCE
 
-# a guard that ends leaves its unit running, which the reference observes and a program it was sent to ends
+# a supervisor that ends leaves its unit running, which the reference observes and a program it was sent to ends
 SUBOS-UNIT-GUARD
 
 # a unit past its time or memory is ended, and that is said
@@ -65,6 +65,6 @@ SUBOS-CONFINED
 # a system of its own has the place `/` as its root
 SUBOS-SYSTEM-ROOT
 
-# Not listed: SUBOS-IMAGES, that a program which knows nothing of images starts one. Only a guard that is
+# Not listed: SUBOS-IMAGES, that a program which knows nothing of images starts one. Only a supervisor that is
 # itself an image can ask for it, and this gate judges the build for Linux itself. Its case runs, and fails
 # the job, where the ok images run (.github/workflows/ci.yml, `run`).
