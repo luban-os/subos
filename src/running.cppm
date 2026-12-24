@@ -210,7 +210,8 @@ struct Running::State {
         const auto self  = look(directory, ".", true);
         if (!self || !*self || (*self)->kind != kal_node_directory) return say(where, "was given no directory that can be read");
         for (const auto& path : p.hidden)
-            if (const auto node = look(directory, path, false); !node || *node)
+            if (path.find_first_of("*?") != path.npos) continue;    // it says which names, and is none a directory could hold
+            else if (const auto node = look(directory, path, false); !node || *node)
                 say(std::format("{}.hidden[{}]", where, path), "is in the directory given for the place",
                     "give a directory that does not hold it: what is in a directory cannot be kept from a program");
         const bool only_read = kal::fs::has(directory, kal::fs::read_only);

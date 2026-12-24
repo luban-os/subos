@@ -204,6 +204,23 @@ UTest Unit__OneWaitsWhileOthersActOnIt{"Unit.OneWaitsWhileOthersActOnIt", tag{"s
     }
 }};
 
+// Its supervisor waits, and so does whoever ends all that runs: each is told how it ended, and its handle is released once.
+UTest Unit__SeveralMayWaitForIt{"Unit.SeveralMayWaitForIt", tag{"subos"}, clause{"SUBOS-UNIT-STOP"}, [] {
+    auto running = direct();
+    for (int round = 0; round < 20; ++round) {
+        const auto start = again("exit", {"3"});
+        auto       unit  = must(running.start(start));
+        std::vector<std::future<int>> waits;
+        for (int i = 0; i < 4; ++i)
+            waits.push_back(std::async(std::launch::async, [unit]() mutable {
+                const auto exit = unit.wait();
+                return exit ? exit->status : -1;
+            }));
+        for (auto& one : waits) expect(eq(one.get(), 3)) << round;
+        expect(unit.empty());
+    }
+}};
+
 UTest Unit__MembersAndUsageAreThoseOfTheUnit{"Unit.MembersAndUsageAreThoseOfTheUnit", tag{"subos"}, clause{"SUBOS-UNIT-MEMBERS"}, [] {
     auto running = direct();
     const auto here = scratch_dir();

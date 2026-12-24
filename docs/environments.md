@@ -25,8 +25,8 @@ otherwise than it reads is in `Plan::notes`.
 | Preset | Found | Boundary | Changes | Needs |
 |---|---|---|---|---|
 | `direct` | all the supervisor finds | agreed | at once | units |
-| `branch` | the same, with a branch in each named directory's place | agreed | in the branch | units; to be at the same name, grants at their names |
-| `confined` | only the places | the kernel | the places' | grants at their names, confinement, programs outside held off, a network cut |
+| `branch` | the same, with a branch in each named directory's place | agreed | in the branch | units, and grants for the places; to be at the same name, grants at their names |
+| `confined` | only the places | the kernel | the places' | units, grants at their names, confinement, programs outside held off, a network cut |
 | `system` | only the places, one of them at `/` | the kernel | stay | the same |
 | `machine` | another kernel | separate | stay | two layers, below |
 
@@ -150,8 +150,8 @@ that it cannot be told, never that the unit is empty.
 
 ## Left to the caller
 
-`tools` and `devices` name what the environment has; the caller gives tools as places and devices as
-connections or handles, and the plan notes each. `changes` and `life` say what the caller does with the
+`tools` and `devices` name what the environment has; the caller gives tools as places, and devices by its own means,
+since a start hands over directories and streams alone; the plan notes each. `changes` and `life` say what the caller does with the
 directories afterwards. Whether an environment made inside another is allowed is `wider`'s to say, before `plan`. A name
 the outer one hides or only reads stays so wherever the inner place begins and whatever the case of its letters, since a
 volume may take two for one; that the inner one hides it too, or only reads it, counts by its own letters alone, since a

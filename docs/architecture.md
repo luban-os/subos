@@ -87,7 +87,7 @@ The CI gate (`mtest gate`) fails when a requirement of `tests/ledgers/requiremen
 | A definition that cannot be meant is reported | `SUBOS-DEFINITION-PROBLEMS`, `tests/unit/test_environment.cpp` |
 | Inside gives nothing that outside does not | `SUBOS-NEVER-WIDER`, `tests/unit/test_environment.cpp` |
 | A plan holds what is stated or says all that is missing | `SUBOS-PLAN-COMPLETE`, `tests/unit/test_plan.cpp` |
-| A refused start has started nothing | `SUBOS-START-REFUSED`, `tests/e2e/test_units.cpp` |
+| A refused start has started nothing (the memory limit: below) | `SUBOS-START-REFUSED`, `tests/e2e/test_units.cpp` |
 | A confined program finds what it is given and nothing else | `SUBOS-CONFINED`, `tests/e2e/test_views.cpp` |
 | No import of `xfs`, `mvm`, `ohal` or `luban`; no platform code | `tools/lint.py`, `tools/allowed.txt` |
 

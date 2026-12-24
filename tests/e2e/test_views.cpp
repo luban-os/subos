@@ -213,6 +213,7 @@ UTest Views__WhatDoesNotFitTheEnvironmentIsNotOpened{"Views.WhatDoesNotFitTheEnv
     expect(opening([](Places&) {}).empty());
     expect(eq(opening([](Places& s) { s.last().hidden = {"secrets"}; }), Said{here + ".hidden[secrets]"}));
     expect(opening([](Places& s) { s.last().hidden = {"not-there"}; }).empty());
+    expect(opening([](Places& s) { s.last().hidden = {"*.pem", "deep/?ey"}; }).empty()) << "which names these are is the giver's to know";
     expect(eq(opening([](Places& s) { s.last().read_only = {"absent"}; }), Said{here + ".read_only[absent]"}));
     expect(eq(opening([](Places& s) { s.last().read_only = {"seen"}; }), Said{here + ".read_only[seen]"}));
     expect(eq(opening([](Places& s) { s.given.clear(); }), Said{here}));

@@ -85,7 +85,7 @@ public:
     static Unit received(kal_job job);
 
     // Waits for the program that was started to end; what it started may still be in the unit. Where the
-    // environment states a time, this is what holds it: the unit is ended when it has passed.
+    // environment states a time, this is what holds it: the unit is ended when it has passed. Several may wait at once.
     std::expected<Exit, Failure> wait();
     // The same, for at most `up_to`; nothing when it still runs.
     std::expected<std::optional<Exit>, Failure> wait(std::chrono::nanoseconds up_to);
@@ -190,6 +190,7 @@ struct Unit::State {
     Start                        start;
     std::optional<std::uint64_t> until;    // on the monotonic clock
     std::optional<Exit>          exit;
+    int                          waiting { 0 };    // how many wait by the program's handle
 
     explicit State(Start s) : start(s) {
         if (start.time) until = kal_time_monotonic() + static_cast<std::uint64_t>(start.time->count());
@@ -210,11 +211,32 @@ struct Unit::State {
         return false;
     }
 
-    // The program's handle, which stays while somebody waits: only the end of a wait releases it.
-    std::optional<kal_process> first() {
-        const std::scoped_lock held{lock};
-        return start.first;
-    }
+    // The program's handle, for as long as whoever has this waits by it: several may at once, and the last of them releases
+    // the handle of a program that has ended.
+    class Waiting {
+    public:
+        explicit Waiting(State& of) : of_(of) {
+            const std::scoped_lock held{of_.lock};
+            first_ = of_.start.first;
+            ++of_.waiting;
+        }
+        ~Waiting() {
+            const std::scoped_lock held{of_.lock};
+            if (--of_.waiting > 0 || !of_.exit || !of_.start.first) return;
+            // An ended program counts among its unit's until its handle is released.
+            kal::process::close(*of_.start.first);
+            of_.start.first.reset();
+            of_.take_back_terminal();
+        }
+        Waiting(const Waiting&) = delete;
+        Waiting& operator=(const Waiting&) = delete;
+        explicit    operator bool() const { return first_.has_value(); }
+        kal_process operator*() const { return *first_; }
+
+    private:
+        State&                     of_;
+        std::optional<kal_process> first_;
+    };
     std::optional<Exit> known() {
         const std::scoped_lock held{lock};
         return exit;
@@ -232,15 +254,12 @@ struct Unit::State {
     Exit ended(int status, int terminated, bool by_time = false) {
         using How = Exit::How;
         const std::scoped_lock held{lock};
+        if (exit) return *exit;    // another waited as well, and was told first
         exit = Exit{terminated == 0                                ? How::returned
                     : terminated == kal::process::terminated_limit ? How::memory
                     : by_time                                      ? How::time
                                                                    : How::terminated,
                     status};
-        // An ended program counts among its unit's until its handle is released.
-        kal::process::close(*start.first);
-        start.first.reset();
-        take_back_terminal();
         return *exit;
     }
 
@@ -260,7 +279,7 @@ Unit Unit::received(kal_job job) { return Unit{Start{job, std::nullopt, Belongin
 std::expected<std::optional<Exit>, Failure> Unit::wait(std::chrono::nanoseconds up_to) {
     auto& s = *state_;
     if (const auto exit = s.known()) return exit;
-    const auto first = s.first();
+    const State::Waiting first{s};
     if (!first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
     const std::uint64_t span = up_to.count() > 0 ? static_cast<std::uint64_t>(up_to.count()) : 0;
     const std::uint64_t begun = kal_time_monotonic();
@@ -283,7 +302,7 @@ std::expected<std::optional<Exit>, Failure> Unit::wait(std::chrono::nanoseconds 
 std::expected<Exit, Failure> Unit::wait() {
     auto& s = *state_;
     if (const auto exit = s.known()) return *exit;
-    const auto first = s.first();
+    const State::Waiting first{s};
     if (!first) return said(Cause::unsupported, "waiting for a program: the unit's was not started by this one");
     if (!s.deadline()) {
         int status = 0, terminated = 0;
