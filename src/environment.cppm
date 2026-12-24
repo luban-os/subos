@@ -181,8 +181,8 @@ std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::st
     const auto name = part.empty() ? outer.at : std::format("{}{}{}", outer.at, is_root(outer.at) ? "" : "/", part);
     for (const auto& q : others) {
         if (const auto within = below(q.at, outer.at); !within || within->empty()) continue;
-        if (below(name, q.at)) found.push_back({here, std::format("is another directory outside, at {}", q.at)});
-        else if (const auto rest = below(q.at, name); rest && !covered(*rest, inner.hidden))
+        if (below_in_any_case(name, q.at)) found.push_back({here, std::format("is another directory outside, at {}", q.at)});
+        else if (const auto rest = below_in_any_case(q.at, name); rest && !stated(*rest, inner.hidden))
             found.push_back({std::format("{}/{}", here, *rest), "would be shown; another directory is there outside"});
     }
     if (inner.write && !outer.write) found.push_back({here, "could be written; outside it can only be read"});
@@ -191,17 +191,14 @@ std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::st
         found.push_back({here, "could be written; outside it can only be read"});
 
     // What is hidden or read-only further in must be stated again.
-    const auto again = [&](const std::vector<std::string>& outside, auto&& stated, std::string_view what) {
-        for (const auto& path : outside) {
-            const auto inside = folded(path);
-            const auto rest   = below(inside, folded(part));
-            if (rest && !rest->empty() && !stated(*rest))
+    const auto again = [&](const std::vector<std::string>& outside, auto&& is_stated, std::string_view what) {
+        for (const auto& path : outside)
+            if (const auto rest = below_in_any_case(path, part); rest && !rest->empty() && !is_stated(*rest))
                 found.push_back({std::format("{}/{}", here, *rest), std::string{what}});
-        }
     };
-    again(outer.hidden, [&](std::string_view p) { return covered(p, inner.hidden); }, "would be shown; it is hidden outside");
+    again(outer.hidden, [&](std::string_view p) { return stated(p, inner.hidden); }, "would be shown; it is hidden outside");
     if (inner.write && outer.write)
-        again(outer.read_only, [&](std::string_view p) { return covered(p, inner.read_only) || covered(p, inner.hidden); },
+        again(outer.read_only, [&](std::string_view p) { return stated(p, inner.read_only) || stated(p, inner.hidden); },
               "could be written; outside it can only be read");
     return found;
 }

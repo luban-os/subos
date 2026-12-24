@@ -148,6 +148,8 @@ that it cannot be told, never that the unit is empty.
 
 `tools` and `devices` name what the environment has; the caller gives tools as places and devices as
 connections or handles, and the plan notes each. `changes` and `life` say what the caller does with the
-directories afterwards. Whether an environment made inside another is allowed is `wider`'s to say, before `plan`.
+directories afterwards. Whether an environment made inside another is allowed is `wider`'s to say, before `plan`. A name
+the outer one hides or only reads stays so whatever the case of its letters, since a volume may take the two for one; that
+the inner one hides it too, or only reads it, counts by its own letters alone, since a volume may not.
 
 A terminal the guard holds in its foreground is given to the unit and taken back when it has no program left.

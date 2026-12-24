@@ -42,17 +42,29 @@ constexpr std::optional<std::string_view> below(std::string_view path, std::stri
     return path.substr(1);
 }
 
-// Whether one of `directories` is `path` or holds it. Many volumes take `Secrets` and `secrets` for one
-// name, so letters are compared without their case: this is asked of what must stay hidden or unwritten,
-// where taking two names for one is the safe mistake.
+// Many volumes take `Secrets` and `secrets` for one name, and others do not. Whoever compares names says which mistake
+// is the safe one: of what must stay hidden or unwritten, to take two names for one; of what claims to hide it, to take
+// them for two.
 constexpr char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }
 
 inline std::string folded(std::string_view path) {
     return path | std::views::transform(lower) | std::ranges::to<std::string>();
 }
 
+// As `below`, for a volume that takes them for one: the rest as `path` spells it.
+inline std::optional<std::string_view> below_in_any_case(std::string_view path, std::string_view directory) {
+    const auto p = folded(path), d = folded(directory);
+    const auto rest = below(p, d);
+    return rest ? std::optional{path.substr(path.size() - rest->size())} : std::nullopt;
+}
+
+// Whether one of `directories` is `path` or holds it: of what must stay so.
 inline bool covered(std::string_view path, const std::vector<std::string>& directories) {
-    return std::ranges::any_of(directories, [p = folded(path)](const auto& d) { return below(p, folded(d)).has_value(); });
+    return std::ranges::any_of(directories, [&](const auto& d) { return below_in_any_case(path, d).has_value(); });
+}
+// The same of what somebody says is so: by its own letters.
+inline bool stated(std::string_view path, const std::vector<std::string>& directories) {
+    return std::ranges::any_of(directories, [&](const auto& d) { return below(path, d).has_value(); });
 }
 
 }  // namespace luban::subos

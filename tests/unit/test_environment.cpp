@@ -144,6 +144,9 @@ UTest Environment__WhatAnotherPlaceCoversIsNotGivenInside{"Environment.WhatAnoth
     expect(eq(asked("host:/srv/docs/keys/mine"), Said{"places[/work]"}));
     expect(eq(asked("host:/srv/docs"), Said{"places[/work]/keys"}));
     expect(eq(asked("host:/srv/docs", {"keys"}), Said{}));
+    // Hidden by another name it is not hidden: only a volume takes the two for one, and what is asked for by its name there.
+    expect(eq(asked("host:/srv/docs", {"KEYS"}), Said{"places[/work]/keys"}));
+    expect(eq(asked("host:/srv/docs/Keys"), Said{"places[/work]"}));
 }};
 
 UTest Environment__WhatIsHiddenOrReadOnlyStaysSo{"Environment.WhatIsHiddenOrReadOnlyStaysSo", tag{"subos"}, clause{"SUBOS-NEVER-WIDER"}, [] {
@@ -159,8 +162,13 @@ UTest Environment__WhatIsHiddenOrReadOnlyStaysSo{"Environment.WhatIsHiddenOrRead
     expect(eq(app([](auto& p) { p = {.at = "/x", .from = "xfs:app/secrets/keys"}; }), Said{"places[/x]"}));
     expect(eq(app([](auto& p) { p = {.at = "/x", .from = "xfs:app/tests/unit", .write = true}; }), Said{"places[/x]"}));
     expect(app([](auto& p) { p = {.at = "/x", .from = "xfs:app/tests/unit"}; }).empty());
-    // A volume may take these for the same name.
+    // A volume may take these for the same name, and may not: what is outside stays so by either, and is stated by its own.
     expect(eq(app([](auto& p) { p = {.at = "/x", .from = "xfs:app/Secrets"}; }), Said{"places[/x]"}));
+    expect(eq(app([](auto& p) { p.hidden = {"Secrets"}; }), Said{"places[/home/me/app]/secrets"}));
+    expect(eq(app([](auto& p) { p.read_only = {"TESTS"}; }), Said{"places[/home/me/app]/tests"}));
+    auto large = work();
+    large.places[0].hidden = {"Secrets"};
+    expect(wider(large, large).empty()) << "a name with large letters is stated by itself";
     expect(app([](auto& p) { p = {.at = "/x", .from = "xfs:app/secrets2"}; }).empty());
 }};
 
@@ -198,7 +206,8 @@ UTest Environment__InASmallWorldNothingMoreCanBeReadOrWritten{"Environment.InASm
     };
     const auto some_path = [&](unsigned most) {
         std::string path;
-        for (auto n = 1 + below(most); n > 0; --n) path += std::format("{}{}", path.empty() ? "" : "/", below(2) ? "a" : "b");
+        // Now and then a name that is in no file here, and that some volume takes for one that is.
+        for (auto n = 1 + below(most); n > 0; --n) path += std::format("{}{}", path.empty() ? "" : "/", below(8) == 0 ? "A" : below(2) ? "a" : "b");
         return path;
     };
     const auto make = [&](std::size_t places) {
@@ -227,7 +236,14 @@ UTest Environment__InASmallWorldNothingMoreCanBeReadOrWritten{"Environment.InASm
         const bool plain = std::ranges::none_of(inner.places, [&](const Place& p) {
             return std::ranges::any_of(inner.places, [&](const Place& q) { return q.at != p.at && in(q.at, p.at); });
         });
-        if (outer.places.size() == 1 && plain) expect(eq(allowed, less)) << round;
+        // Nor is a name that is in no file taken for less than one some volume has.
+        const auto as_they_are = [](const Environment& e) {
+            return std::ranges::none_of(e.places, [](const Place& p) {
+                return p.from.contains('A') || std::ranges::any_of(p.hidden, [](const auto& n) { return n.contains('A'); })
+                    || std::ranges::any_of(p.read_only, [](const auto& n) { return n.contains('A'); });
+            });
+        };
+        if (outer.places.size() == 1 && plain && as_they_are(outer) && as_they_are(inner)) expect(eq(allowed, less)) << round;
         ++(allowed ? given : refused);
     }
     expect(gt(given, 1'000));
