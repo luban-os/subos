@@ -45,8 +45,10 @@ struct Place {
     // are the same and its path is in the other's.
     std::string from;
     bool write { false };
-    std::vector<std::string> hidden;       // paths in it that are not there for the program
-    std::vector<std::string> read_only;    // paths in it that cannot be written, where it can be
+    // Names in it that are not there for the program, and names that cannot be written where it can be: `keys`, wherever it
+    // stands in the place, `docs/api` from its top; `*` for any letters of a part, `?` for one.
+    std::vector<std::string> hidden;
+    std::vector<std::string> read_only;
     bool operator==(const Place&) const = default;
 };
 
@@ -93,8 +95,9 @@ std::vector<Problem> problems(const Environment& environment);
 // environment, what it does not have. Empty when `inner` may be made inside `outer`. Nothing is
 // narrowed silently: what is found here is why the start is refused. An outer environment with no more
 // than an agreed boundary has every directory of the host as well, by its path, but for those its own
-// places take the names of.
-std::vector<Problem> wider(const Environment& outer, const Environment& inner);
+// places take the names of. `own`: where `inner` has a directory that is made for it alone, which gives nothing of the one
+// outside, and which covers what it stands over.
+std::vector<Problem> wider(const Environment& outer, const Environment& inner, const std::vector<std::string>& own = {});
 
 }  // namespace luban::subos
 
@@ -138,8 +141,9 @@ std::vector<Problem> problems(const Environment& e) {
             say(here + ".from", "has a path with `.`, `..`, an empty name or a slash at its end");
         for (const auto& [paths, name] : {std::pair{&p.hidden, "hidden"}, {&p.read_only, "read_only"}})
             for (const auto& path : *paths)
-                if (!plain_path(path))
-                    say(std::format("{}.{}[{}]", here, name, path), "is not a path in it: names between single slashes");
+                if (!plain_name(path))
+                    say(std::format("{}.{}[{}]", here, name, path),
+                        "is not a name in it: parts between single slashes, in which `*` stands for any letters and `?` for one, and nothing else for more than itself");
     }
 
     for (const auto& [list, name] : {std::pair{&e.tools, "tools"}, {&e.devices, "devices"}})
@@ -174,15 +178,17 @@ Source source_of(const Place& p) {
 }
 
 // Where `inner` is a part of `outer`, what it would give that `outer` does not. `others` are the places beside
-// `outer`: one within it has its name there, and what it covers is not to be had.
-std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::string_view part, const std::vector<Place>& others) {
+// `outer`: one within it has its name there, and what it covers is not to be had. `taken`: names within `inner` that
+// something else stands at.
+std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::string_view part, const std::vector<Place>& others,
+                                 const std::vector<std::string>& taken) {
     std::vector<Problem> found;
     const auto here = std::format("places[{}]", inner.at);
     const auto name = part.empty() ? outer.at : std::format("{}{}{}", outer.at, is_root(outer.at) ? "" : "/", part);
     for (const auto& q : others) {
         if (const auto within = below(q.at, outer.at); !within || within->empty()) continue;
         if (below_in_any_case(name, q.at)) found.push_back({here, std::format("is another directory outside, at {}", q.at)});
-        else if (const auto rest = below_in_any_case(q.at, name); rest && !stated(*rest, inner.hidden))
+        else if (const auto rest = below_in_any_case(q.at, name); rest && !stated(*rest, inner.hidden) && !stated(*rest, taken))
             found.push_back({std::format("{}/{}", here, *rest), "would be shown; another directory is there outside"});
     }
     if (inner.write && !outer.write) found.push_back({here, "could be written; outside it can only be read"});
@@ -192,8 +198,8 @@ std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::st
 
     // What is hidden or read-only further in must be stated again.
     const auto again = [&](const std::vector<std::string>& outside, auto&& is_stated, std::string_view what) {
-        for (const auto& path : outside)
-            if (const auto rest = below_in_any_case(path, part); rest && !rest->empty() && !is_stated(*rest))
+        for (const auto& one : outside)
+            if (const auto rest = name_within(one, part); rest && !rest->empty() && !is_stated(*rest))
                 found.push_back({std::format("{}/{}", here, *rest), std::string{what}});
     };
     again(outer.hidden, [&](std::string_view p) { return stated(p, inner.hidden); }, "would be shown; it is hidden outside");
@@ -219,24 +225,28 @@ void missing(std::vector<Problem>& found, std::string_view name, const std::vect
 
 }  // namespace
 
-std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
+std::vector<Problem> wider(const Environment& outer, const Environment& inner, const std::vector<std::string>& own) {
     if (auto wrong = problems(outer); !wrong.empty()) return wrong;
     if (auto wrong = problems(inner); !wrong.empty()) return wrong;
 
     std::vector<Problem> found;
     const auto by_its_path = [&](std::string_view path) {
         return outer.isolation == Isolation::agreed && absolute_path(path)
-            && std::ranges::none_of(outer.places, [&](const Place& o) { return below(path, o.at) || below(o.at, path); });
+            && std::ranges::none_of(outer.places, [&](const Place& o) { return below_in_any_case(path, o.at) || below_in_any_case(o.at, path); });
     };
     for (const auto& p : inner.places) {
         const auto [kind, path] = source_of(p);
+        std::vector<std::string> taken;
+        const auto takes = [&](std::string_view at) { if (const auto rest = below(at, p.at); rest && !rest->empty()) taken.emplace_back(*rest); };
+        for (const auto& q : inner.places) takes(q.at);
+        for (const auto& at : own) takes(at);
         // The program may use any of the outer places that hold it; the closest answer is said.
         std::optional<std::vector<Problem>> best;
         for (const auto& o : outer.places) {
             const auto [outer_kind, outer_path] = source_of(o);
             const auto part = kind == outer_kind ? below(path, outer_path) : std::nullopt;
             if (!part) continue;
-            auto here = wider_place(o, p, *part, outer.places);
+            auto here = wider_place(o, p, *part, outer.places, taken);
             if (!best || here.size() < best->size()) best = std::move(here);
         }
         if (best) std::ranges::move(*best, std::back_inserter(found));
@@ -245,7 +255,7 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner) {
     // Where nothing is held inside either, a name that no place takes is the host's own directory.
     if (inner.isolation == Isolation::agreed)
         for (const auto& o : outer.places)
-            if (!std::ranges::contains(inner.places, o.at, &Place::at))
+            if (!std::ranges::contains(inner.places, o.at, &Place::at) && std::ranges::none_of(own, [&](const auto& at) { return below(o.at, at).has_value(); }))
                 found.push_back({std::format("places[{}]", o.at), "is another directory outside, and is not stated: the host's own would be found"});
 
     missing(found, "tools", outer.tools, inner.tools);

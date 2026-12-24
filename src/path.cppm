@@ -58,13 +58,52 @@ inline std::optional<std::string_view> below_in_any_case(std::string_view path, 
     return rest ? std::optional{path.substr(path.size() - rest->size())} : std::nullopt;
 }
 
-// Whether one of `directories` is `path` or holds it: of what must stay so.
-inline bool covered(std::string_view path, const std::vector<std::string>& directories) {
-    return std::ranges::any_of(directories, [&](const auto& d) { return below_in_any_case(path, d).has_value(); });
+// The names a place hides or only reads. One part is meant wherever it stands in the place, several are read from its top;
+// in a part `*` stands for any letters and `?` for one. What lies beneath is meant with it. Whatever else reads like more
+// than a name in a list of files elsewhere (`!`, `**`, `[`, `{`, `\`) would mean nothing here, and is none.
+constexpr bool plain_name(std::string_view name) {
+    return plain_path(name) && !name.starts_with('!') && !name.contains("**") && name.find_first_of("[]{}\\") == name.npos;
 }
-// The same of what somebody says is so: by its own letters.
-inline bool stated(std::string_view path, const std::vector<std::string>& directories) {
-    return std::ranges::any_of(directories, [&](const auto& d) { return below(path, d).has_value(); });
+
+// Whether `text`, one part of a path, is what a part of such a name stands for, in any case of letters.
+constexpr bool like(std::string_view part, std::string_view text) {
+    std::size_t p = 0, t = 0, star = part.npos, resume = 0;
+    while (t < text.size()) {
+        if (p < part.size() && part[p] == '*') star = p++, resume = t;
+        else if (p < part.size() && (part[p] == '?' || lower(part[p]) == lower(text[t]))) ++p, ++t;
+        else if (star != part.npos) p = star + 1, t = ++resume;
+        else return false;
+    }
+    while (p < part.size() && part[p] == '*') ++p;
+    return p == part.size();
+}
+
+// What such a name of a place is in the directory `at` within it: nothing where it means nothing there, empty where it
+// means all of that.
+constexpr std::optional<std::string_view> name_within(std::string_view name, std::string_view at) {
+    const bool anywhere = !name.contains('/');
+    const auto whole    = name;
+    while (!at.empty()) {
+        const auto n = std::min(name.find('/'), name.size()), a = std::min(at.find('/'), at.size());
+        const bool is = like(name.substr(0, n), at.substr(0, a));
+        if (is && n == name.size()) return std::string_view{};
+        if (!is && !anywhere) return std::nullopt;
+        if (is) name.remove_prefix(n + 1);
+        at.remove_prefix(std::min(a + 1, at.size()));
+    }
+    return anywhere ? whole : name;
+}
+
+// Whether all of the directory `at` is meant by one of `names`: of what must stay so.
+inline bool covered(std::string_view at, const std::vector<std::string>& names) {
+    return std::ranges::any_of(names, [&](const auto& name) {
+        const auto rest = name_within(name, at);
+        return rest && rest->empty();
+    });
+}
+// Whether `path` is what one of `names` says, or lies beneath it, in whatever way they are read: by its own letters.
+inline bool stated(std::string_view path, const std::vector<std::string>& names) {
+    return std::ranges::any_of(names, [&](const auto& name) { return below(path, name).has_value(); });
 }
 
 }  // namespace luban::subos

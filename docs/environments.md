@@ -86,10 +86,14 @@ other place, and `proc` and `dev`.
 - A place is a directory at a path from a root: `/work`, or `C:/work` where names are beneath volumes. Places are
   granted parent before child; a place inside another covers that part.
 - `write = false` is held by handing over a read-only handle.
-- `read_only` parts of a written place are held by granting each over it. A part that is not a directory of its
-  own, or is reached through a link, is refused: it could not be held.
+- `hidden` and `read_only` are lists of names. One part (`keys`, `*.pem`) is meant wherever it stands in the place, several
+  (`docs/api`) are read from its top; `*` stands for any letters of a part and `?` for one, and nothing else for more than
+  itself: `!`, `**`, `[`, `{` and `\` are refused, since a list that reads like more than it does hides nothing.
+- `read_only` parts of a written place are held by granting each over it, from its top. A part that is not a directory of
+  its own there, or is reached through a link, is refused: it could not be held. One of the same name further in is held
+  only by whoever gives the directory.
 - `hidden` names are not taken out of a directory: the directory given for the place does not hold them (a branch
-  made without them), and one that does is refused.
+  made without them), and whoever gives it answers for that. One that holds such a name at the path it says is refused.
 - A directory kept apart (`kal_fs_dir_apart`) is given like any other: it is found at the place's name with what
   was written into it, and the original stays as it was.
 - A given directory with no place, or a place with no directory, is refused.
@@ -149,7 +153,8 @@ that it cannot be told, never that the unit is empty.
 `tools` and `devices` name what the environment has; the caller gives tools as places and devices as
 connections or handles, and the plan notes each. `changes` and `life` say what the caller does with the
 directories afterwards. Whether an environment made inside another is allowed is `wider`'s to say, before `plan`. A name
-the outer one hides or only reads stays so whatever the case of its letters, since a volume may take the two for one; that
-the inner one hides it too, or only reads it, counts by its own letters alone, since a volume may not.
+the outer one hides or only reads stays so wherever the inner place begins and whatever the case of its letters, since a
+volume may take two for one; that the inner one hides it too, or only reads it, counts by its own letters alone, since a
+volume may not. A directory made for the inner one alone, which `wider` is told of, covers what it stands over.
 
 A terminal the guard holds in its foreground is given to the unit and taken back when it has no program left.
