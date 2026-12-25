@@ -1,0 +1,70 @@
+# subos' requirements ([ledger.requirements] of mtest.toml): a case meets one by stating its clause and
+# passing.
+
+# a definition that cannot be meant is said, each problem where it is, before anything is started
+SUBOS-DEFINITION-PROBLEMS
+
+# an environment made inside another gives nothing the outer one does not: no other file, nothing
+# written that could only be read, nothing shown that was hidden, no other host, tool or device, no
+# weaker boundary, no larger limit, no longer life
+SUBOS-NEVER-WIDER
+
+# direct, branch, confined, system and machine are data, and each can be meant
+SUBOS-PRESETS
+
+# a plan says how an environment is held with what openkal claims, or everything that is missing, and
+# what is held otherwise than it reads is said
+SUBOS-PLAN-COMPLETE
+
+# the network is cut as far as stated, or the start is refused
+SUBOS-NETWORK
+
+# another kernel is two layers, each an environment that is planned in the ordinary way
+SUBOS-MACHINE-LAYERS
+
+# a program is started as it is described: its arguments, its variables and nothing else, its directory;
+# and how it ended is told
+SUBOS-START
+
+# a start that is refused has started nothing, and says why
+SUBOS-START-REFUSED
+
+# a paused unit runs none of its programs until it is resumed
+SUBOS-UNIT-PAUSE
+
+# a unit is asked to end, and ended, paused or not; closing an environment ends what was started there
+SUBOS-UNIT-STOP
+
+# who is in a unit, and what it uses, is what is in that unit
+SUBOS-UNIT-MEMBERS
+
+# a program that makes itself a background service is still in a kept unit; where none is kept, that is said
+SUBOS-UNIT-KEPT
+
+# a unit's reference says whether a program is in it
+SUBOS-UNIT-REFERENCE
+
+# a supervisor that ends leaves its unit running, which the reference observes and a program it was sent to ends
+SUBOS-UNIT-GUARD
+
+# a unit past its time or memory is ended, and that is said
+SUBOS-UNIT-LIMITS
+
+# a directory given for a place is found at the place's name; where no name can be shown, the start is
+# refused unless the caller accepts that it is found elsewhere
+SUBOS-BRANCH
+
+# what is given is what the environment states: no other directory, nothing hidden in one, nothing written
+# that is only to be read
+SUBOS-PLACES-AS-STATED
+
+# a confined program finds what it is given and nothing else: no other file, no listener outside, no
+# program outside
+SUBOS-CONFINED
+
+# a system of its own has the place `/` as its root
+SUBOS-SYSTEM-ROOT
+
+# Not listed: SUBOS-IMAGES, that a program which knows nothing of images starts one. Only a supervisor that is
+# itself an image can ask for it, and this gate judges the build for Linux itself. Its case runs, and fails
+# the job, where the ok images run (.github/workflows/ci.yml, `run`).

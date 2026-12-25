@@ -1,0 +1,18 @@
+# What the tests of this repository share: the programs a case starts, which are this test program again, and
+# the directories they are given. It knows nothing of the library, so that the library can be tested with it.
+[package]
+namespace   = "luban"
+name        = "subos-test-support"
+version     = "0.1.0"
+description = "What the tests of luban.subos.core share"
+license     = "Apache-2.0"
+
+[targets.subos-test-support]
+kind = "lib"
+
+[build]
+sources = ["support.cppm"]
+
+[dependencies]
+mcpplibs.openkal = ">=0.27.4, <0.28.0"
+mcpplibs.mtest   = "0.11.6"
