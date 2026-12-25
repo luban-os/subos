@@ -356,8 +356,9 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         const auto own = among_own(work);
         const auto node = own ? look(own->base, own->rest, true) : std::nullopt;
         const bool nameable = !plan.view || plan.confine || (own && node && *node);
-        // A root that is the program's own stays first.
-        if (nameable) grants.insert(grants.begin() + (is_root(s.shown.front().at) ? 1 : 0), {in, work.data(), work.size()});
+        // Beneath a root that is the program's own it comes after the place it is in, which that root need not have.
+        const auto after = is_root(s.shown.front().at) ? holding(s.shown, work)->first - s.shown.data() + 1 : 0;
+        if (nameable) grants.insert(grants.begin() + after, {in, work.data(), work.size()});
     }
     // A program that asks openkal for its directories has these and no others: where it is not confined, what
     // the supervisor finds is among them, last and beneath no place, so that a place has its name before it.

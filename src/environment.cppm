@@ -69,7 +69,9 @@ struct Environment {
     std::vector<std::string> tools;      // packages, readable
     std::vector<std::string> devices;
     Network                  network { Network::none };
-    std::vector<std::string> hosts;      // with Network::named: `example.org`, or `*.example.org` for all below it
+    // With Network::named: `example.org`, `*.example.org` for all below it, or `*` for every one, each of which is then
+    // reached through whoever answers for it and in no other way.
+    std::vector<std::string> hosts;
 
     // How strong its boundary is.
     Isolation isolation { Isolation::kernel };
@@ -110,6 +112,7 @@ namespace luban::subos {
 namespace {
 
 bool host_name(std::string_view name) {
+    if (name == "*") return true;
     if (name.starts_with("*.")) name.remove_prefix(2);
     const auto part = [](auto&& label) {
         const std::string_view l {label};
@@ -152,7 +155,7 @@ std::vector<Problem> problems(const Environment& e) {
     if (e.network == Network::named && e.hosts.empty()) say("hosts", "are not stated, and the network is for the hosts named");
     if (e.network != Network::named && !e.hosts.empty()) say("hosts", "are stated, and the network is not for the hosts named");
     for (const auto& h : e.hosts)
-        if (!host_name(h)) say(std::format("hosts[{}]", h), "is not a host's name in small letters, or `*.` and one");
+        if (!host_name(h)) say(std::format("hosts[{}]", h), "is not a host's name in small letters, `*.` and one, or `*`");
 
     if ((e.kernel == Kernel::outer) != (e.isolation != Isolation::separate))
         say("isolation", e.kernel == Kernel::outer ? "asks for another kernel, and the kernel stated is the outer one"
@@ -212,7 +215,7 @@ std::vector<Problem> wider_place(const Place& outer, const Place& inner, std::st
 bool host_given(const std::vector<std::string>& outer, std::string_view host) {
     return std::ranges::any_of(outer, [&](std::string_view given) {
         // `*.example.org` gives every name below example.org, and itself; not example.org.
-        return host == given || (given.starts_with("*.") && host.ends_with(given.substr(1)));
+        return given == "*" || host == given || (given.starts_with("*.") && host.ends_with(given.substr(1)));
     });
 }
 
