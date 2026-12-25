@@ -294,6 +294,17 @@ UTest Views__ASystemOfItsOwnHasItsOwnRoot{"Views.ASystemOfItsOwnHasItsOwnRoot", 
     expect(eq(answers["read:/seen"], std::string{"its own root"}) && eq(answers["write:/made"], std::string{"yes"}));
     expect(eq(answers[secret], std::string{}));
     expect(fs::exists(root / "made"));
+
+    // A directory over a part of it, and one in that to start in, which the root itself does not have.
+    fs::create_directories(root / "work");
+    fs::create_directories(p.branch / "deep");
+    write(p.branch / "deep" / "there", "in the place");
+    Places over{"system"};
+    over.add(root, "/", true).add(p.branch, "/work", true).system();
+    auto within = opened(over.open());
+    auto found = seen_by(within, "/work/deep", root, {"read:/work/deep/there", "read:/seen", "write:/work/deep/new"});
+    expect(eq(found["read:/work/deep/there"], std::string{"in the place"}) && eq(found["read:/seen"], std::string{"its own root"}));
+    expect(eq(found["write:/work/deep/new"], std::string{"yes"}) && fs::exists(p.branch / "deep" / "new") && !fs::exists(root / "work" / "deep"));
 }};
 
 UTest Views__WithoutANetworkThereIsNone{"Views.WithoutANetworkThereIsNone", tag{"subos"}, clause{"SUBOS-NETWORK"}, [] {

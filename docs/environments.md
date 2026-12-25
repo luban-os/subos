@@ -69,7 +69,8 @@ A program, or a directory to start in, that is in no place is refused.
 ### system
 
 As `confined`, with the place `/` as the root, which is written and stays. The root holds a directory for every
-other place, and `proc` and `dev`.
+other place, and `proc` and `dev`. A program starts in the directory it is given; one that takes its directories from
+openkal has the root first among them, and reads a name that begins at no root from there.
 
 ### machine
 
