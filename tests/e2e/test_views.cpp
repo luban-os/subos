@@ -303,6 +303,8 @@ UTest Views__ASystemOfItsOwnHasItsOwnRoot{"Views.ASystemOfItsOwnHasItsOwnRoot", 
     over.add(root, "/", true).add(p.branch, "/work", true).system();
     auto within = opened(over.open());
     auto found = seen_by(within, "/work/deep", root, {"read:/work/deep/there", "read:/seen", "write:/work/deep/new"});
+    // It says what it found at a name without a directory: an image takes that from the root, a program of the system from where it starts.
+    if (found.empty()) found = answers_in(read(p.branch / "deep" / "report"));
     expect(eq(found["read:/work/deep/there"], std::string{"in the place"}) && eq(found["read:/seen"], std::string{"its own root"}));
     expect(eq(found["write:/work/deep/new"], std::string{"yes"}) && fs::exists(p.branch / "deep" / "new") && !fs::exists(root / "work" / "deep"));
 }};
