@@ -57,7 +57,7 @@ UTest Environment__ADefinitionThatCannotBeMeantIsSaid{"Environment.ADefinitionTh
         expect(eq(with([&](auto& e) { e.places[1].hidden = {path}; }), Said{std::format("places[/docs].hidden[{}]", path)}));
         expect(eq(with([&](auto& e) { e.places[1].read_only = {path}; }), Said{std::format("places[/docs].read_only[{}]", path)}));
     }
-    for (const auto host : {"", "*", "*.", "Example.org", "example..org", "-a.org", "a b", "a.*.org", "example.org/x"})
+    for (const auto host : {"", "**", "*.", "Example.org", "example..org", "-a.org", "a b", "a.*.org", "example.org/x"})
         expect(eq(with([&](auto& e) { e.hosts = {host}; }), Said{std::format("hosts[{}]", host)})) << host;
     expect(eq(with([](auto& e) { e.hosts.clear(); }), Said{"hosts"}));
     expect(eq(with([](auto& e) { e.network = Network::none; }), Said{"hosts"}));
@@ -208,8 +208,18 @@ UTest Environment__AHostIsReachedOnlyWhereItIsOutside{"Environment.AHostIsReache
     const auto asked = [](std::string host) { return inside_work([&](auto& e) { e.hosts = {host}; }).empty(); };
     for (const auto given : {"api.example.org", "a.mirror.example.org", "a.b.mirror.example.org", "*.mirror.example.org", "*.eu.mirror.example.org"})
         expect(asked(given)) << given;
-    for (const auto refused : {"example.org", "mirror.example.org", "x.api.example.org", "*.example.org", "badmirror.example.org", "api.example.org.evil.net"})
+    for (const auto refused : {"example.org", "mirror.example.org", "x.api.example.org", "*.example.org", "badmirror.example.org", "api.example.org.evil.net", "*"})
         expect(!asked(refused)) << refused;
+    // Where every host is named, each is; and the whole network is still more.
+    auto every = work();
+    every.hosts = {"*"};
+    auto within = every;
+    for (const auto host : {"example.org", "*.example.org", "*"}) {
+        within.hosts = {host};
+        expect(wider(every, within).empty()) << host;
+    }
+    within.network = Network::all, within.hosts = {};
+    expect(!wider(every, within).empty());
 }};
 
 // The rule against what it is for: in a small world of files, every file an inner environment can read
