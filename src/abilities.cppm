@@ -30,6 +30,7 @@ struct Abilities {
     // What a start can show the started program.
     bool grants { false };           // directories, by handle
     bool names { false };            // ... found at their names by any means
+    bool roots { false };            // ... under a root of the program's own, though nothing holds it to that
     bool confines { false };         // ... and nothing else of the file system
     bool holds_off_programs { false };  // and, with both, no program outside
     bool own_network { false };      // a network that holds its loopback and nothing else
@@ -69,6 +70,7 @@ Abilities abilities() {
         .transfers          = has(process::keep_unit) && kal::conn::has(kal::conn::jobs),
         .grants             = has(process::grant_dir),
         .names              = has(process::grant_names),
+        .roots              = has(process::grant_root),
         .confines           = has(process::confine),
         .holds_off_programs = has(process::confine_programs),
         .own_network        = has(process::own_network),

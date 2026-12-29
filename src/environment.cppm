@@ -1,7 +1,7 @@
 // luban.subos.core.environment: what a program finds around it, as data, and the rule between an environment
 // and one made inside it.
 //
-// An environment says three things: what is there, how strong its boundary is, and what becomes of what
+// An environment says three things: what is there, how strong its boundary is at least, and what becomes of what
 // was changed. It does not say who may use it, or why; that is for whoever starts it. Everything here is
 // a function of its arguments: nothing is opened, started or asked of the system.
 export module luban.subos.core.environment;
@@ -9,6 +9,12 @@ export module luban.subos.core.environment;
 import std;
 
 export namespace luban::subos {
+
+// What a program finds beside the places it is given.
+enum class Finds : std::uint8_t {
+    given,       // nothing: the places are all there is
+    all          // what whoever starts it finds; a place covers what is there
+};
 
 // How strong the boundary is, weakest first.
 enum class Isolation : std::uint8_t {
@@ -65,6 +71,7 @@ struct Environment {
 
     // What is there.
     Kernel                   kernel { Kernel::outer };
+    Finds                    finds { Finds::given };
     std::vector<Place>       places;
     std::vector<std::string> tools;      // packages, readable
     std::vector<std::string> devices;
@@ -73,7 +80,7 @@ struct Environment {
     // reached through whoever answers for it and in no other way.
     std::vector<std::string> hosts;
 
-    // How strong its boundary is.
+    // How strong its boundary is, at least: a plan holds it as well as it can be held here (Plan::boundary).
     Isolation isolation { Isolation::kernel };
     Limits    limits;
 
@@ -95,9 +102,8 @@ std::vector<Problem> problems(const Environment& environment);
 
 // Where `inner` would allow more than `outer` does: a program inside must not get, by making an
 // environment, what it does not have. Empty when `inner` may be made inside `outer`. Nothing is
-// narrowed silently: what is found here is why the start is refused. An outer environment with no more
-// than an agreed boundary has every directory of the host as well, by its path, but for those its own
-// places take the names of. `own`: where `inner` has a directory that is made for it alone, which gives nothing of the one
+// narrowed silently: what is found here is why the start is refused. An outer environment that finds all
+// has every directory of the host as well, by its path, but for those its own places take the names of. `own`: where `inner` has a directory that is made for it alone, which gives nothing of the one
 // outside, and which covers what it stands over.
 std::vector<Problem> wider(const Environment& outer, const Environment& inner, const std::vector<std::string>& own = {});
 
@@ -160,6 +166,8 @@ std::vector<Problem> problems(const Environment& e) {
     if ((e.kernel == Kernel::outer) != (e.isolation != Isolation::separate))
         say("isolation", e.kernel == Kernel::outer ? "asks for another kernel, and the kernel stated is the outer one"
                                                    : "is weaker than what a kernel of its own gives");
+    if (e.finds == Finds::all && e.isolation != Isolation::agreed)
+        say("finds", "is all that is outside, and a boundary is of what is given");
     if (e.limits.memory_bytes == 0) say("limits.memory", "is nothing");
     if (e.limits.processors == 0) say("limits.processors", "is nothing");
     if (e.limits.time && e.limits.time->count() <= 0) say("limits.time", "is nothing");
@@ -234,7 +242,7 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner, c
 
     std::vector<Problem> found;
     const auto by_its_path = [&](std::string_view path) {
-        return outer.isolation == Isolation::agreed && absolute_path(path)
+        return outer.finds == Finds::all && absolute_path(path)
             && std::ranges::none_of(outer.places, [&](const Place& o) { return below_in_any_case(path, o.at) || below_in_any_case(o.at, path); });
     };
     for (const auto& p : inner.places) {
@@ -255,8 +263,9 @@ std::vector<Problem> wider(const Environment& outer, const Environment& inner, c
         if (best) std::ranges::move(*best, std::back_inserter(found));
         else if (!by_its_path(path)) found.push_back({std::format("places[{}]", p.at), std::format("{} is not in the environment outside", p.from)});
     }
-    // Where nothing is held inside either, a name that no place takes is the host's own directory.
-    if (inner.isolation == Isolation::agreed)
+    if (inner.finds > outer.finds) found.push_back({"finds", "is all of the host's, and outside only what is given"});
+    // Where all is found inside as well, a name that no place takes is the host's own directory.
+    if (inner.finds == Finds::all && outer.finds == Finds::all)
         for (const auto& o : outer.places)
             if (!std::ranges::contains(inner.places, o.at, &Place::at) && std::ranges::none_of(own, [&](const auto& at) { return below(o.at, at).has_value(); }))
                 found.push_back({std::format("places[{}]", o.at), "is another directory outside, and is not stated: the host's own would be found"});

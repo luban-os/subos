@@ -33,8 +33,11 @@ struct Layers {
 struct Plan {
     Environment environment;
 
+    Isolation boundary { Isolation::agreed };    // as strong as can be made here, and no weaker than the environment asks for
     bool      view { false };       // each place is found at its name, however a program opens files
     bool      confine { false };    // nothing but the places is found, and no program outside is reached
+    bool      root { false };       // nothing but the places is found, for the root is the program's own; nothing holds it to that
+    bool      only_places() const { return confine || root; }
     Cut       network { Cut::not_cut };
     bool      keep { false };       // a kept unit is asked for
     bool      images { false };     // images are started as programs
@@ -77,10 +80,21 @@ struct Planning {
         plan.notes.push_back({std::move(where), std::move(what), std::move(help)});
     }
 
-    // Only what is given (design 5.3, `confined` and `system`).
+    // Only what is given (design 5.3, `confined` and `system`): held by the kernel wherever it can be, and where it cannot and
+    // need not, found under a root of the program's own.
     void boundary() {
-        if (e.isolation != Isolation::kernel) return;
-        plan.confine = true;
+        if (e.finds == Finds::all) return;
+        const bool held = a.names && a.confines && a.holds_off_programs;
+        if (e.isolation == Isolation::agreed && !held && a.names && a.roots) {
+            plan.root = true;
+            note("isolation", "is agreed: the program finds what it is given, and nothing holds it to that",
+                 std::format("where the system keeps a boundary from ordinary programs, an administrator prepares it once; or {}", kMachine));
+            if (!std::ranges::any_of(e.places, [](const Place& p) { return is_root(p.at); }))
+                refuse("places", "none is at `/`: without a boundary, what is not given is found unless the root is", "give a directory for `/`");
+            return;
+        }
+        plan.confine  = true;
+        plan.boundary = Isolation::kernel;
         if (!a.names)
             refuse("isolation", "nothing here puts a directory at a name of the program's own",
                    std::format("where the system keeps this from ordinary programs, an administrator prepares it once; or {}", kMachine));
@@ -95,11 +109,11 @@ struct Planning {
     }
 
     void places() {
-        plan.view = plan.confine || (a.names && !e.places.empty());
+        plan.view = plan.confine || plan.root || (a.names && !e.places.empty());
         if (!e.places.empty() && !a.grants) refuse("places", "no program can be given a directory here", std::string{kMachine});
         for (const auto& p : e.places)
-            if (is_root(p.at) && !plan.confine)
-                refuse(std::format("places[{}]", p.at), "the root can be covered only for a confined program", "state isolation = kernel, or name directories");
+            if (is_root(p.at) && !plan.confine && !plan.root)
+                refuse(std::format("places[{}]", p.at), "the root is covered only where nothing else is found", "state finds = given, or name directories");
         if (plan.view || e.places.empty()) return;
         note("places", "are at their names only for a program that takes them from openkal; another finds them where the "
                        "given directory is",
@@ -186,8 +200,9 @@ Plan layered(const Environment& e, const Abilities& a) {
                        .limits    = {.time = e.limits.time},
                        .changes   = e.changes,
                        .life      = e.life};
-    Plan out {.environment = e};
+    Plan out {.environment = e, .boundary = Isolation::separate};
     if (!Planning{outer, a, {.environment = outer}}.here()) {
+        outer.finds     = Finds::all;
         outer.isolation = Isolation::agreed;
         if (!a.own_network && !a.no_network) outer.network = Network::all;
         out.notes.push_back({"isolation", "nothing here confines the program that runs the machine: the machine is the only boundary", {}});

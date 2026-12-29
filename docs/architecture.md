@@ -18,7 +18,8 @@ either planned with every bound it states held, or refused with everything that 
 | environment | `Environment`: what is there, how strong the boundary is, what becomes of what was changed |
 | place | a directory found at an absolute path; `from` is the caller's word for its origin, and is never opened |
 | preset | `direct`, `branch`, `confined`, `system` or `machine`: an `Environment` without places |
-| boundary | `Isolation`: `agreed` (the program is told), `kernel` (it is stopped), `separate` (another kernel) |
+| found | `Finds`: `given` (the places and nothing else) or `all` (what the supervisor finds, with the places over it) |
+| boundary | `Isolation`: `agreed` (the program is told), `kernel` (it is stopped), `separate` (another kernel). An environment states the least, a plan the one that was made |
 | abilities | what openkal claims can be done here (`Abilities`); nothing is tried and no system is named |
 | plan | how an environment is held with those abilities, with notes on what is held otherwise than it reads |
 | unit | one start and all that it starts |
@@ -88,6 +89,7 @@ The CI gate (`mtest gate`) fails when a requirement of `tests/ledgers/requiremen
 | Inside gives nothing that outside does not | `SUBOS-NEVER-WIDER`, `tests/unit/test_environment.cpp` |
 | A plan holds what is stated or says all that is missing | `SUBOS-PLAN-COMPLETE`, `tests/unit/test_plan.cpp` |
 | A refused start has started nothing (the memory limit: below) | `SUBOS-START-REFUSED`, `tests/e2e/test_units.cpp` |
+| The boundary is the strongest there is here, and no weaker than stated | `SUBOS-BOUNDARY`, `tests/unit/test_plan.cpp` |
 | A confined program finds what it is given and nothing else | `SUBOS-CONFINED`, `tests/e2e/test_views.cpp` |
 | No import of `xfs`, `mvm`, `ohal` or `luban`; no platform code | `tools/lint.py`, `tools/allowed.txt` |
 
