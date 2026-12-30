@@ -57,6 +57,9 @@ private:
 // Whether a directory that a confined program writes can have a part it is held off, or only reads. A system that holds a directory
 // with all beneath it (openkal-linux, where there is no namespace) refuses the start. The first call asks it, by one of nothing.
 bool holds_parts();
+// Whether a confined program is held by where a file lies, and not by what it is shown. A directory that is handed to it once it
+// runs is of no use to it then; a file that is open is.
+bool holds_by_place();
 
 }  // namespace luban::subos
 
@@ -411,7 +414,7 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         auto why = detail::failure(e, "the start was refused");
         // An implementation that holds a directory with all beneath it says no more than that.
         if (e == kal_err_not_supported && plan.confine)
-            for (const auto& [part, whole] : parts_of_written(plan.environment))
+            for (const auto& [part, whole] : parts_of_written(plan.environment) | std::views::take(1))
                 why.what += std::format("; {} may not be able to be held to less here, for {} is written", part, whole);
         return std::unexpected(std::move(why));
     }
@@ -478,5 +481,7 @@ bool holds_parts() {
     }();
     return known;
 }
+
+bool holds_by_place() { return abilities().confines && (!abilities().names || !holds_parts()); }
 
 }  // namespace luban::subos
