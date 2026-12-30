@@ -416,7 +416,7 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         if (e == kal_err_not_supported && plan.confine)
             for (const auto& [part, whole] : parts_of_written(plan.environment) | std::views::take(1))
                 why.what += std::format("; {} may not be able to be held to less here, for {} is written", part, whole);
-        if (e == kal_err_not_supported && !plan.confine && plan.network != Cut::none)
+        if (e == kal_err_not_supported && !plan.confine && plan.network != Cut::not_cut)
             why.what += "; the network is cut here only of a program that is given nothing but its places";
         return std::unexpected(std::move(why));
     }
