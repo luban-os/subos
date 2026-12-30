@@ -122,6 +122,16 @@ UTest Plan__TheBoundaryIsAsStrongAsItCanBe{"Plan.TheBoundaryIsAsStrongAsItCanBe"
     expect(agreed->boundary == Isolation::agreed && !agreed->confine && agreed->root && agreed->only_places() && agreed->view && agreed->images);
     expect(noted(*agreed, "isolation") && agreed->network == Cut::no_network);
 
+    // Where a directory is held with all beneath it, a system that is written could have no part: what need not be held is found so.
+    auto by_place = everything();
+    by_place.holds_parts = [] { return false; };
+    const auto found = plan(system, by_place);
+    expect(fatal(found.has_value()));
+    expect(found->boundary == Isolation::agreed && found->root && noted(*found, "isolation"));
+    auto stated = system;
+    stated.isolation = Isolation::kernel;
+    expect(plan(stated, by_place)->boundary == Isolation::kernel);
+
     // Without a root of its own the host's would be found, and nothing would say so.
     auto rootless = system;
     rootless.places.erase(rootless.places.begin());

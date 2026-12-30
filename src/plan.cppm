@@ -93,7 +93,9 @@ struct Planning {
     void boundary() {
         if (e.finds == Finds::all) return;
         const bool whole = std::ranges::any_of(e.places, [](const Place& p) { return is_root(p.at); });
-        const bool held = a.confines && a.holds_off_programs && (a.names || !whole);
+        const bool can = a.confines && a.holds_off_programs && (a.names || !whole);
+        // What need not be held is not, where a system's own directory could not be written but for its parts.
+        const bool held = can && (e.isolation != Isolation::agreed || !a.holds_parts || parts_of_written(e).empty() || a.holds_parts());
         if (e.isolation == Isolation::agreed && !held && a.names && a.roots) {
             plan.root = true;
             note("isolation", "is agreed: the program finds what it is given, and nothing holds it to that",

@@ -37,9 +37,18 @@ struct Abilities {
     bool no_network { false };       // no network at all
     bool images { false };           // images are started as programs are
     bool foreground { false };       // the unit can be given the terminal
+
+    bool (*holds_parts)() { nullptr };    // `subos::holds_parts`, asked where it matters; null: yes
 };
 
 Abilities abilities();
+
+// Whether a directory that a confined program writes can have a part it is held off, or only reads. A system that holds a directory
+// with all beneath it (openkal-linux, where there is no namespace) refuses the start. The first call asks it, by one of nothing.
+bool holds_parts();
+// Whether a confined program is held by where a file lies, and not by what it is shown. A directory that is handed to it once it
+// runs is of no use to it then; a file that is open is.
+bool holds_by_place();
 
 }  // namespace luban::subos
 
@@ -47,6 +56,7 @@ module :private;
 
 import openkal.process;
 import openkal.conn;
+import openkal.fs;
 
 namespace luban::subos {
 
@@ -77,7 +87,51 @@ Abilities abilities() {
         .no_network         = has(process::no_network),
         .images             = has(process::starts_images),
         .foreground         = has(process::foreground),
+        .holds_parts        = &holds_parts,
     };
 }
+
+bool holds_parts() {
+    static const bool known = [] {
+        namespace process = kal::process;
+        namespace fs      = std::filesystem;
+        if (!process::has(process::confine) || !process::has(process::grant_dir)) return false;
+        std::error_code none;
+        const auto random = std::random_device{}() * 0x100000001ull ^ static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        const auto at     = fs::canonical(fs::temp_directory_path(none), none) / std::format("luban-parts-{:x}", random);
+        struct Gone {
+            const fs::path& at;
+            ~Gone() { std::error_code left; fs::remove_all(at, left); }
+        } gone {at};
+        for (const auto* name : {"part", "over"}) fs::create_directories(at / name, none);
+        for (const auto* name : {"part/one", "none"}) std::ofstream{at / name} << "no program\n";
+        std::string whole = at.string();
+        std::ranges::replace(whole, '\\', '/');
+        const auto part = whole + "/part";
+        kal_dir    written {}, over {};
+        const auto base = kal::fs::locate(whole.data(), whole.size());
+        if (base.base.h == 0 || kal_fs_open_dir(base.base, whole.data() + base.rest, whole.size() - base.rest, &written) != kal_ok) return false;
+        int e = kal_fs_open_dir(written, "over", 4, &over);
+        if (e == kal_ok) {
+            const kal_preopen grants[] {{written, whole.data(), whole.size()}, {over, part.data(), part.size()}};
+            const char*       word    = "none";
+            const kal_uintptr length  = 4;
+            kal_spawn how {};
+            how.base = how.work = written;
+            how.grants          = grants;
+            how.grant_count     = std::size(grants);
+            how.flags           = (process::has(process::grant_names) ? process::confine_flag | process::grant_names_flag : process::confine_flag).bits;
+            kal_process never {};
+            e = kal_process_spawn(&how, word, length, &word, &length, 1, nullptr, nullptr, 0, nullptr, &never);
+            if (e == kal_ok) kal::process::close(never);
+            kal::fs::close(over);
+        }
+        kal::fs::close(written);
+        return e != kal_err_not_supported;
+    }();
+    return known;
+}
+
+bool holds_by_place() { return kal::process::has(kal::process::confine) && (!kal::process::has(kal::process::grant_names) || !holds_parts()); }
 
 }  // namespace luban::subos

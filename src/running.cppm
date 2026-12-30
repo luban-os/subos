@@ -54,13 +54,6 @@ private:
     std::unique_ptr<State> state_;
 };
 
-// Whether a directory that a confined program writes can have a part it is held off, or only reads. A system that holds a directory
-// with all beneath it (openkal-linux, where there is no namespace) refuses the start. The first call asks it, by one of nothing.
-bool holds_parts();
-// Whether a confined program is held by where a file lies, and not by what it is shown. A directory that is handed to it once it
-// runs is of no use to it then; a file that is open is.
-bool holds_by_place();
-
 }  // namespace luban::subos
 
 module :private;
@@ -442,48 +435,5 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
     s.units.push_back(unit);
     return unit;
 }
-
-bool holds_parts() {
-    static const bool known = [] {
-        namespace fs = std::filesystem;
-        const auto can = abilities();
-        if (!can.confines || !can.grants) return false;
-        std::error_code none;
-        const auto      temporary = fs::canonical(fs::temp_directory_path(none), none);
-        const auto      at        = temporary / std::format("luban-parts-{:x}", std::random_device{}() * 0x100000001ull ^ static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
-        struct Gone {
-            const fs::path& at;
-            ~Gone() { std::error_code left; fs::remove_all(at, left); }
-        } gone {at};
-        for (const auto* name : {"part", "over"}) fs::create_directories(at / name, none);
-        for (const auto* name : {"part/one", "none"}) std::ofstream{at / name} << "no program\n";
-        std::string whole = at.string();
-        std::ranges::replace(whole, '\\', '/');
-        Environment e;
-        e.name      = "parts";
-        e.finds     = Finds::given;
-        e.isolation = Isolation::kernel;
-        e.places    = {{.at = whole, .from = "host:" + whole, .write = true}, {.at = whole + "/part", .from = "host:" + whole + "/over"}};
-        auto made = plan(e, can);
-        if (!made) return false;
-        made->elsewhere_accepted = true;
-        std::vector<Opened> opened;
-        std::vector<Given>  given;
-        for (const auto& [place, name] : {std::pair{whole, whole}, {whole + "/part", whole + "/over"}}) {
-            const auto own = among_own(name);
-            kal_dir    d {};
-            if (!own || kal_fs_open_dir(own->base, own->rest.data(), own->rest.size(), &d) != kal_ok) return false;
-            opened.emplace_back(d);
-            given.push_back({place, d});
-        }
-        auto running = Running::open(std::move(*made), std::move(given));
-        if (!running) return false;
-        const auto unit = running->start({.path = whole + "/none"});
-        return unit || unit.error().cause != Cause::unsupported;
-    }();
-    return known;
-}
-
-bool holds_by_place() { return abilities().confines && (!abilities().names || !holds_parts()); }
 
 }  // namespace luban::subos
