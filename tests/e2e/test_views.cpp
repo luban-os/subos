@@ -320,6 +320,8 @@ UTest Views__APartThatIsOnlyReadIsHeldOrRefused{"Views.APartThatIsOnlyReadIsHeld
     auto running = opened(places.open());
     const auto argv = self("probe", {"write:made", "write:tests/new", "write:tests/t", "read:tests/t"});
     auto unit = running.start({.path = argv.front(), .arguments = argv, .work = p.branch.string()});
+    // Whoever makes an environment can know before.
+    expect(eq(unit.has_value(), holds_parts()));
     if (!unit) {
         expect(unit.error().what.contains("tests")) << unit.error().what;
         return;

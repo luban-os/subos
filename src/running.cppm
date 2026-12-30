@@ -54,6 +54,10 @@ private:
     std::unique_ptr<State> state_;
 };
 
+// Whether a directory that a confined program writes can have a part it is held off, or only reads. A system that holds a directory
+// with all beneath it (openkal-linux, where there is no namespace) refuses the start. The first call asks it, by one of nothing.
+bool holds_parts();
+
 }  // namespace luban::subos
 
 module :private;
@@ -405,11 +409,10 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
     }
     if (e != kal_ok) {
         auto why = detail::failure(e, "the start was refused");
-        // An implementation that holds a directory with all beneath it (openkal-linux, where there is no namespace) says no more than that.
+        // An implementation that holds a directory with all beneath it says no more than that.
         if (e == kal_err_not_supported && plan.confine)
-            for (const auto& p : plan.environment.places)
-                if (p.write && !p.read_only.empty())
-                    why.what += std::format("; {} may not be able to be only read here, for {} is written", p.read_only.front(), p.at);
+            for (const auto& [part, whole] : parts_of_written(plan.environment))
+                why.what += std::format("; {} may not be able to be held to less here, for {} is written", part, whole);
         return std::unexpected(std::move(why));
     }
 
@@ -433,6 +436,47 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
     std::erase_if(s.units, [](const Unit& before) { return before.empty(); });    // nothing there is left to end
     s.units.push_back(unit);
     return unit;
+}
+
+bool holds_parts() {
+    static const bool known = [] {
+        namespace fs = std::filesystem;
+        const auto can = abilities();
+        if (!can.confines || !can.grants) return false;
+        std::error_code none;
+        const auto      temporary = fs::canonical(fs::temp_directory_path(none), none);
+        const auto      at        = temporary / std::format("luban-parts-{:x}", std::random_device{}() * 0x100000001ull ^ static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+        struct Gone {
+            const fs::path& at;
+            ~Gone() { std::error_code left; fs::remove_all(at, left); }
+        } gone {at};
+        for (const auto* name : {"part", "over"}) fs::create_directories(at / name, none);
+        for (const auto* name : {"part/one", "none"}) std::ofstream{at / name} << "no program\n";
+        std::string whole = at.string();
+        std::ranges::replace(whole, '\\', '/');
+        Environment e;
+        e.name      = "parts";
+        e.finds     = Finds::given;
+        e.isolation = Isolation::kernel;
+        e.places    = {{.at = whole, .from = "host:" + whole, .write = true}, {.at = whole + "/part", .from = "host:" + whole + "/over"}};
+        auto made = plan(e, can);
+        if (!made) return false;
+        made->elsewhere_accepted = true;
+        std::vector<Opened> opened;
+        std::vector<Given>  given;
+        for (const auto& [place, name] : {std::pair{whole, whole}, {whole + "/part", whole + "/over"}}) {
+            const auto own = among_own(name);
+            kal_dir    d {};
+            if (!own || kal_fs_open_dir(own->base, own->rest.data(), own->rest.size(), &d) != kal_ok) return false;
+            opened.emplace_back(d);
+            given.push_back({place, d});
+        }
+        auto running = Running::open(std::move(*made), std::move(given));
+        if (!running) return false;
+        const auto unit = running->start({.path = whole + "/none"});
+        return unit || unit.error().cause != Cause::unsupported;
+    }();
+    return known;
 }
 
 }  // namespace luban::subos

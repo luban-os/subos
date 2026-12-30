@@ -56,6 +56,12 @@ struct Plan {
 
 std::expected<Plan, std::vector<Problem>> plan(const Environment& environment, const Abilities& abilities);
 
+// The parts of written directories that are to be held to less: what is only read there, and what another directory covers.
+struct Part {
+    std::string at, of;
+};
+std::vector<Part> parts_of_written(const Environment& environment);
+
 }  // namespace luban::subos
 
 module :private;
@@ -221,6 +227,17 @@ std::expected<Plan, std::vector<Problem>> plan(const Environment& environment, c
     if (auto wrong = problems(environment); !wrong.empty()) return std::unexpected(std::move(wrong));
     if (environment.kernel != Kernel::outer) return layered(environment, abilities);
     return Planning{environment, abilities, {.environment = environment}}.here();
+}
+
+std::vector<Part> parts_of_written(const Environment& environment) {
+    std::vector<Part> out;
+    for (const auto& whole : environment.places) {
+        if (!whole.write) continue;
+        for (const auto& name : whole.read_only) out.push_back({std::format("{}/{}", whole.at, name), whole.at});
+        for (const auto& part : environment.places)
+            if (part.at != whole.at && below(part.at, whole.at)) out.push_back({part.at, whole.at});
+    }
+    return out;
 }
 
 }  // namespace luban::subos

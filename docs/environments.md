@@ -72,6 +72,9 @@ The boundary is of files, programs and the network, and all three are held or th
 where none can be claimed (macOS, Windows), `view == false`, and a program that opens a place's name itself finds nothing
 there, or what a library leads it to. The caller gives a place at its own path then, or accepts it (`elsewhere_accepted`).
 
+**Part of a written place that is held to less** (`read_only`, or a place within it): held, or the start is refused. A system
+that holds a directory with all beneath it, as Linux does where it gives no namespace, refuses; `holds_parts()` tells before.
+
 A program, or a directory to start in, that is in no place is refused.
 
 ### system
