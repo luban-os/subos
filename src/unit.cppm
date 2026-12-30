@@ -125,6 +125,16 @@ import openkal.fs;
 import openkal.time;
 import openkal.timeout;
 
+// Of openkal 0.27.4. An image that names one other than weakly is refused by a runner of before it, whatever the program
+// does there. Named so, it starts there and finds nothing at the name: what uses one asks first.
+extern "C" {
+[[gnu::weak]] kal_intptr kal_process_name(kal_process, char*, kal_uintptr);
+[[gnu::weak]] int kal_process_job_members(kal_job, kal_u64*, kal_uintptr, kal_uintptr*);
+[[gnu::weak]] int kal_process_job_pause(kal_job);
+[[gnu::weak]] int kal_process_job_resume(kal_job);
+[[gnu::weak]] int kal_process_job_reference(kal_job, char*, kal_uintptr, kal_uintptr*);
+}
+
 namespace luban::subos {
 
 namespace detail {
@@ -164,6 +174,7 @@ std::uint64_t id_of(kal_process p) {
 }
 
 std::optional<std::string> name_of(kal_process p) {
+    if (kal_process_name == nullptr) return std::nullopt;
     char text[256];
     const kal_intptr n = kal_process_name(p, text, sizeof text);
     if (n < 0) return std::nullopt;
@@ -388,6 +399,7 @@ std::expected<Usage, Failure> Unit::usage() const {
 }
 
 std::expected<Reference, Failure> Unit::reference() const {
+    if (kal_process_job_reference == nullptr) return said(Cause::unsupported, "nothing here refers to a unit");
     Reference out(256, '\0');
     for (;;) {
         kal_uintptr used = 0;
