@@ -121,7 +121,7 @@ UTest Environment__WhereNothingIsHeldAPathIsHad{"Environment.WhereNothingIsHeldA
     expect(eq(asked("branch", {app}, "host:/home/me/app"), no)) << "the original, which it finds nowhere";
     expect(eq(asked("branch", {app}, "host:/home/me/app/src"), no) && eq(asked("branch", {app}, "host:/home/me"), no));
     expect(eq(asked("direct", {}, "xim:gcc"), no)) << "no path of the host's";
-    expect(eq(asked("confined", {app}, "xfs:/home/me/other"), (Said{"places[/work]", "network", "isolation"})));
+    expect(eq(asked("confined", {app}, "xfs:/home/me/other"), (Said{"places[/work]", "finds", "network", "isolation"})));
     // Nor may one inside forget what stands for it: it would find the original.
     auto outer = *preset("branch"), inner = *preset("direct");
     outer.places = {app};

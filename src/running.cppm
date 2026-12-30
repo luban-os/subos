@@ -19,7 +19,7 @@ struct Given {
 
 // A program and where it starts, named as the environment finds them.
 struct Program {
-    std::string              path;         // absolute; outside every place only where the program is not confined
+    std::string              path;         // absolute; outside every place only where all else is found (Finds::all)
     std::vector<std::string> arguments;    // the first is the name it is told it has; empty: its path
     std::vector<std::string> variables;    // NAME=value, all it has: nothing of the supervisor's is inherited
     std::string              work;         // the directory it starts in; empty: the first place that can be written,
@@ -223,7 +223,7 @@ struct Running::State {
         for (const auto& path : p.read_only) cover(p, directory, path);
     }
 
-    // Without confinement a place covers a directory that is there; confined, one that another grant holds.
+    // Where all else is found a place covers a directory that is there; otherwise one that another grant holds.
     void names_are_there() {
         for (std::size_t i = 0; i < shown.size(); ++i) {
             const auto& s = shown[i];
@@ -236,11 +236,11 @@ struct Running::State {
                 }
             if (beneath && !there)
                 say(std::format("places[{}]", s.at), "is beneath another place, which has no directory there for it");
-            if (beneath || plan.confine) continue;
+            if (beneath || plan.only_places()) continue;
             const auto own  = among_own(s.at);
             const auto node = own ? look(own->base, own->rest, true) : std::nullopt;
             if (!own || !node || !*node || (*node)->kind != kal_node_directory)
-                say(std::format("places[{}]", s.at), "has no directory at its name; unless confined, a place covers one that is there");
+                say(std::format("places[{}]", s.at), "has no directory at its name; where all else is found, a place covers one that is there");
         }
     }
 
@@ -282,7 +282,7 @@ struct Running::State {
     // The directory and the rest by which the supervisor names what the environment finds at `path`.
     std::expected<Within, Failure> resolve(std::string_view path, std::string_view what) const {
         if (const auto in = holding(shown, path)) return Within{in->first->directory, in->second.empty() ? "." : in->second};
-        if (plan.confine) return std::unexpected(Failure{Cause::refused, std::format("{} {} is not in the environment", what, path)});
+        if (plan.only_places()) return std::unexpected(Failure{Cause::refused, std::format("{} {} is not in the environment", what, path)});
         if (auto own = among_own(path)) return std::move(*own);
         return std::unexpected(Failure{Cause::not_found, std::format("{} {} is not there", what, path)});
     }
@@ -355,14 +355,14 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
     if (!grants.empty() && !work.empty() && work != s.shown.front().at && holding(s.shown, work)) {
         const auto own = among_own(work);
         const auto node = own ? look(own->base, own->rest, true) : std::nullopt;
-        const bool nameable = !plan.view || plan.confine || (own && node && *node);
+        const bool nameable = !plan.view || plan.only_places() || (own && node && *node);
         // Beneath a root that is the program's own it comes after the place it is in, which that root need not have.
         const auto after = is_root(s.shown.front().at) ? holding(s.shown, work)->first - s.shown.data() + 1 : 0;
         if (nameable) grants.insert(grants.begin() + after, {in, work.data(), work.size()});
     }
-    // A program that asks openkal for its directories has these and no others: where it is not confined, what
+    // A program that asks openkal for its directories has these and no others: where all else is found, what
     // the supervisor finds is among them, last and beneath no place, so that a place has its name before it.
-    const auto tops = !grants.empty() && !plan.confine ? own_tops() : std::vector<Top>{};
+    const auto tops = !grants.empty() && !plan.only_places() ? own_tops() : std::vector<Top>{};
     for (const auto& t : tops)
         if (!holding(s.shown, t.at)) grants.push_back({t.directory, t.name.data(), t.name.size()});
 

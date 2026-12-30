@@ -1,6 +1,6 @@
 # Environments
 
-An environment is data: what is there, how strong the boundary is, what becomes of what was changed. Nothing is
+An environment is data: what is there, how strong the boundary is at least, what becomes of what was changed. Nothing is
 opened by writing one down. `plan` says how it is held with what openkal claims here, or everything that is
 missing; `Running` holds it; every start in it is a unit of its own.
 
@@ -22,15 +22,19 @@ otherwise than it reads is in `Plan::notes`.
 
 ## The presets
 
-| Preset | Found | Boundary | Changes | Needs |
+| Preset | Found | Boundary, at least | Changes | Needs |
 |---|---|---|---|---|
 | `direct` | all the supervisor finds | agreed | at once | units |
 | `branch` | the same, with a branch in each named directory's place | agreed | in the branch | units, and grants for the places; to be at the same name, grants at their names |
 | `confined` | only the places | the kernel | the places' | units, grants at their names, confinement, programs outside held off, a network cut |
-| `system` | only the places, one of them at `/` | the kernel | stay | the same |
+| `system` | only the places, one of them at `/` | agreed; the kernel wherever `confined` can be made | stay | units, grants at their names, a root of the program's own, a network cut |
 | `machine` | another kernel | separate | stay | two layers, below |
 
 A preset has no directories: the caller adds them, the system's ones included.
+
+**Three things are told apart.** `finds` says whether a program finds what it is given or all that the supervisor finds;
+`isolation` how strong the boundary has to be; and `Plan::boundary` how strong the one is that was made, which is the
+strongest there is here. An environment that finds all has no boundary to state.
 
 ### direct
 
@@ -68,7 +72,10 @@ A program, or a directory to start in, that is in no place is refused.
 
 ### system
 
-As `confined`, with the place `/` as the root, which is written and stays. The root holds a directory for every
+As `confined`, with the place `/` as the root, which is written and stays. Where nothing can hold a program (Android,
+or a Linux that keeps this from ordinary programs), it finds the same places and nothing else, by a root of its own
+(`KAL_PROCESS_PROP_GRANT_ROOT`), and nothing holds it to them: `Plan::boundary` is `agreed`, and a note says so. A program
+that sets out to reaches whatever its owner may. The root holds a directory for every
 other place, and `proc` and `dev`. A program starts in the directory it is given; one that takes its directories from
 openkal has the root first among them, and reads a name that begins at no root from there.
 

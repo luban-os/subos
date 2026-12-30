@@ -114,6 +114,37 @@ struct Project {
     }
 };
 
+// A system: the root is its own, held as `with` allows.
+void a_root_of_its_own(const Abilities& with, Isolation boundary) {
+    const Project p;
+    const fs::path root = p.here / "root";
+    write(root / "seen", "its own root");
+    for (const char* own : {"proc", "dev"}) fs::create_directories(root / own);
+    for (const auto& dir : needed()) fs::create_directories(root / dir.relative_path());
+    Places places{"system"};
+    places.add(root, "/", true).system();
+    auto running = opened(places.open(with));
+    expect(running.plan().boundary == boundary);
+    const std::string secret = "read:" + (p.outside / "secret").string();
+    auto answers = seen_by(running, "/", root, {"read:/seen", "write:/made", secret});
+    expect(eq(answers["read:/seen"], std::string{"its own root"}) && eq(answers["write:/made"], std::string{"yes"}));
+    expect(eq(answers[secret], std::string{}));
+    expect(fs::exists(root / "made"));
+
+    // A directory over a part of it, and one in that to start in, which the root itself does not have.
+    fs::create_directories(root / "work");
+    fs::create_directories(p.branch / "deep");
+    write(p.branch / "deep" / "there", "in the place");
+    Places over{"system"};
+    over.add(root, "/", true).add(p.branch, "/work", true).system();
+    auto within = opened(over.open(with));
+    auto found = seen_by(within, "/work/deep", root, {"read:/work/deep/there", "read:/seen", "write:/work/deep/new"});
+    // It says what it found at a name without a directory: an image takes that from the root, a program of the system from where it starts.
+    if (found.empty()) found = answers_in(read(p.branch / "deep" / "report"));
+    expect(eq(found["read:/work/deep/there"], std::string{"in the place"}) && eq(found["read:/seen"], std::string{"its own root"}));
+    expect(eq(found["write:/work/deep/new"], std::string{"yes"}) && fs::exists(p.branch / "deep" / "new") && !fs::exists(root / "work" / "deep"));
+}
+
 }  // namespace
 
 UTest Views__ABranchTakesTheNameOfTheProject{"Views.ABranchTakesTheNameOfTheProject", tag{"subos"}, clause{"SUBOS-BRANCH"}, [] {
@@ -281,32 +312,15 @@ UTest Views__AConfinedProgramFindsOnlyWhatItIsGiven{"Views.AConfinedProgramFinds
 UTest Views__ASystemOfItsOwnHasItsOwnRoot{"Views.ASystemOfItsOwnHasItsOwnRoot", tag{"subos"}, clause{"SUBOS-SYSTEM-ROOT"}, [] {
     const auto can = abilities();
     if (!can.names || !can.confines || !can.holds_off_programs) skip("no program can be held to what it is given here");
-    const Project p;
-    const fs::path root = p.here / "root";
-    write(root / "seen", "its own root");
-    for (const char* own : {"proc", "dev"}) fs::create_directories(root / own);
-    for (const auto& dir : needed()) fs::create_directories(root / dir.relative_path());
-    Places places{"system"};
-    places.add(root, "/", true).system();
-    auto running = opened(places.open());
-    const std::string secret = "read:" + (p.outside / "secret").string();
-    auto answers = seen_by(running, "/", root, {"read:/seen", "write:/made", secret});
-    expect(eq(answers["read:/seen"], std::string{"its own root"}) && eq(answers["write:/made"], std::string{"yes"}));
-    expect(eq(answers[secret], std::string{}));
-    expect(fs::exists(root / "made"));
+    a_root_of_its_own(can, Isolation::kernel);
+}};
 
-    // A directory over a part of it, and one in that to start in, which the root itself does not have.
-    fs::create_directories(root / "work");
-    fs::create_directories(p.branch / "deep");
-    write(p.branch / "deep" / "there", "in the place");
-    Places over{"system"};
-    over.add(root, "/", true).add(p.branch, "/work", true).system();
-    auto within = opened(over.open());
-    auto found = seen_by(within, "/work/deep", root, {"read:/work/deep/there", "read:/seen", "write:/work/deep/new"});
-    // It says what it found at a name without a directory: an image takes that from the root, a program of the system from where it starts.
-    if (found.empty()) found = answers_in(read(p.branch / "deep" / "report"));
-    expect(eq(found["read:/work/deep/there"], std::string{"in the place"}) && eq(found["read:/seen"], std::string{"its own root"}));
-    expect(eq(found["write:/work/deep/new"], std::string{"yes"}) && fs::exists(p.branch / "deep" / "new") && !fs::exists(root / "work" / "deep"));
+// Where nothing can hold a program to what it is given, it finds the same: what it is given and nothing else.
+UTest Views__ARootOfItsOwnNeedsNoBoundary{"Views.ARootOfItsOwnNeedsNoBoundary", tag{"subos"}, clause{"SUBOS-SYSTEM-ROOT"}, [] {
+    auto can = abilities();
+    if (!can.names || !can.roots) skip("nothing here gives a program a root of its own without a boundary");
+    can.confines = can.holds_off_programs = false;
+    a_root_of_its_own(can, Isolation::agreed);
 }};
 
 UTest Views__WithoutANetworkThereIsNone{"Views.WithoutANetworkThereIsNone", tag{"subos"}, clause{"SUBOS-NETWORK"}, [] {

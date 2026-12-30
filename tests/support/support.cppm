@@ -92,7 +92,7 @@ std::vector<fs::path> needed() {
             // A package's libraries are reached through more than one of its directories, so the package is given.
             auto dir = fs::path{line.substr(at)}.parent_path();
             if ((dir.filename() == "lib" || dir.filename() == "lib64") && dir.parent_path() != "/") dir = dir.parent_path();
-            all.push_back(dir);
+            if (dir != "/") all.push_back(dir);    // memory shared by a name has it as if at the root
         }
     all.append_range(own_directories());
 

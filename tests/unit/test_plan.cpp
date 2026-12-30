@@ -12,12 +12,18 @@ namespace {
 Abilities everything() {
     return {.units = true, .asks_to_end = true, .kept_units = true, .units_hold = false, .lists_members = true, .pauses = true,
             .measures = true, .processor_time = true, .memory = Held::by_the_system, .observes = true, .transfers = true,
-            .grants = true, .names = true, .confines = true, .holds_off_programs = true, .own_network = true,
+            .grants = true, .names = true, .roots = true, .confines = true, .holds_off_programs = true, .own_network = true,
             .no_network = true, .images = true, .foreground = true};
 }
 // An environment that claims what every system claims: units and grants, and nothing that shows or holds.
 Abilities little() {
     return {.units = true, .asks_to_end = true, .lists_members = true, .pauses = true, .measures = true, .grants = true};
+}
+
+// Android's: a program is given names, and nothing holds it.
+Abilities names_alone() {
+    return {.units = true, .asks_to_end = true, .lists_members = true, .pauses = true, .measures = true, .observes = true,
+            .grants = true, .names = true, .roots = true, .no_network = true, .images = true};
 }
 
 Environment confined() {
@@ -44,10 +50,11 @@ UTest Plan__ThePresetsAreData{"Plan.ThePresetsAreData", tag{"subos"}, clause{"SU
     expect(eq(names, Said{"direct", "branch", "confined", "system", "machine"}));
     expect(!preset("none").has_value());
     // What each says of itself (design 5.3).
-    expect(preset("direct")->isolation == Isolation::agreed && preset("direct")->changes == Changes::keep);
-    expect(preset("branch")->isolation == Isolation::agreed && preset("branch")->changes == Changes::branch);
+    expect(preset("direct")->finds == Finds::all && preset("direct")->isolation == Isolation::agreed && preset("direct")->changes == Changes::keep);
+    expect(preset("branch")->finds == Finds::all && preset("branch")->isolation == Isolation::agreed && preset("branch")->changes == Changes::branch);
+    for (const auto* one : {"confined", "system", "machine"}) expect(preset(one)->finds == Finds::given) << one;
     expect(preset("confined")->isolation == Isolation::kernel && preset("confined")->network == Network::none);
-    expect(preset("system")->isolation == Isolation::kernel && preset("system")->changes == Changes::keep);
+    expect(preset("system")->isolation == Isolation::agreed && preset("system")->changes == Changes::keep);
     expect(preset("machine")->kernel == Kernel::own_linux && preset("machine")->isolation == Isolation::separate);
 }};
 
@@ -100,6 +107,36 @@ UTest Plan__WhatIsMissingIsSaidInFull{"Plan.WhatIsMissingIsSaidInFull", tag{"sub
     auto wrong = confined();
     wrong.places[0].at = "usr";
     expect(eq(where(plan(wrong, everything()).error()), Said{"places[usr]"}));
+}};
+
+// The boundary stated is the least: the plan makes the strongest there is here, and says which.
+UTest Plan__TheBoundaryIsAsStrongAsItCanBe{"Plan.TheBoundaryIsAsStrongAsItCanBe", tag{"subos"}, clause{"SUBOS-BOUNDARY"}, [] {
+    auto system = *preset("system");
+    system.places = {{.at = "/", .from = "xfs:root", .write = true}, {.at = "/work", .from = "xfs:app", .write = true}};
+    const auto held = plan(system, everything());
+    expect(fatal(held.has_value()));
+    expect(held->boundary == Isolation::kernel && held->confine && !held->root && held->only_places() && !noted(*held, "isolation"));
+
+    const auto agreed = plan(system, names_alone());
+    expect(fatal(agreed.has_value()));
+    expect(agreed->boundary == Isolation::agreed && !agreed->confine && agreed->root && agreed->only_places() && agreed->view && agreed->images);
+    expect(noted(*agreed, "isolation") && agreed->network == Cut::no_network);
+
+    // Without a root of its own the host's would be found, and nothing would say so.
+    auto rootless = system;
+    rootless.places.erase(rootless.places.begin());
+    expect(plan(rootless, everything()).has_value());
+    expect(eq(where(plan(rootless, names_alone()).error()), Said{"places"}));
+
+    // What asks for a boundary is refused without one, and so is a system where nothing gives a name.
+    expect(eq(where(plan(confined(), names_alone()).error()), Said{"isolation", "isolation"}));
+    expect(std::ranges::contains(where(plan(system, little()).error()), "isolation"));
+
+    expect(plan(*preset("direct"), everything())->boundary == Isolation::agreed);
+    expect(plan(*preset("machine"), everything())->boundary == Isolation::separate);
+    auto wrong = *preset("direct");
+    wrong.isolation = Isolation::kernel;
+    expect(eq(where(problems(wrong)), Said{"finds"}));
 }};
 
 UTest Plan__TheNetworkIsCutAsFarAsStated{"Plan.TheNetworkIsCutAsFarAsStated", tag{"subos"}, clause{"SUBOS-NETWORK"}, [] {
@@ -166,6 +203,6 @@ UTest Plan__AnotherKernelIsTwoLayers{"Plan.AnotherKernelIsTwoLayers", tag{"subos
     // Where no boundary can be made around it, the machine's own is the only one, and that is said.
     const auto bare = plan(e, little());
     expect(fatal(bare.has_value() && bare->machine.has_value()));
-    expect(noted(*bare, "isolation") && bare->machine->outer.isolation == Isolation::agreed);
+    expect(noted(*bare, "isolation") && bare->machine->outer.isolation == Isolation::agreed && bare->machine->outer.finds == Finds::all);
     expect(plan(bare->machine->outer, little()).has_value());
 }};
