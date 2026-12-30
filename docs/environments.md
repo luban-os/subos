@@ -61,12 +61,16 @@ files themselves.
 
 ### confined
 
-Only the places are found (`KAL_SPAWN_CONFINE` with grants at their names), with what an implementation adds for a
-program to run at all: a null device, random numbers, a terminal, what it is told of itself. **Held:** no other
+Only the places are found (`KAL_SPAWN_CONFINE`), with what an implementation adds for a program to run at all: a null
+device, random numbers, a terminal, what it is told of itself. **Held:** no other
 file is read or written; no program outside is seen or ended (`KAL_PROCESS_PROP_CONFINE_PROGRAMS`); the network is
 cut. **Not held:** a fault of the kernel; what a program outside does when asked over a connection the caller gave;
 processor share and number. The caller gives what the programs need to run: the system's directories and the
 packages, read-only.
+
+The boundary is of files, programs and the network, and all three are held or the plan is refused. Names are no part of it:
+where none can be claimed (macOS, Windows), `view == false`, and a program that opens a place's name itself finds nothing
+there, or what a library leads it to. The caller gives a place at its own path then, or accepts it (`elsewhere_accepted`).
 
 A program, or a directory to start in, that is in no place is refused.
 

@@ -85,7 +85,7 @@ UTest Plan__WhatIsMissingIsSaidInFull{"Plan.WhatIsMissingIsSaidInFull", tag{"sub
     e.limits = {.memory_bytes = 1u << 30, .processors = 2};
     const auto none = plan(e, Abilities{});
     expect(fatal(!none.has_value()));
-    expect(eq(where(none.error()), Said{"isolation", "isolation", "isolation", "places", "network", "limits.memory",
+    expect(eq(where(none.error()), Said{"isolation", "isolation", "places", "network", "limits.memory",
                                         "limits.processors", "unit"}));
     for (const auto& p : none.error()) expect(!p.help.empty() || p.where == "places") << p.where;
     // Everything an implementation could claim does not hold a number of processors.
@@ -131,6 +131,15 @@ UTest Plan__TheBoundaryIsAsStrongAsItCanBe{"Plan.TheBoundaryIsAsStrongAsItCanBe"
     // What asks for a boundary is refused without one, and so is a system where nothing gives a name.
     expect(eq(where(plan(confined(), names_alone()).error()), Said{"isolation", "isolation"}));
     expect(std::ranges::contains(where(plan(system, little()).error()), "isolation"));
+
+    // A program is held to directories that no name can be given to: macOS and Windows. A root of its own is another thing.
+    auto nameless = everything();
+    nameless.names = nameless.roots = nameless.images = false;
+    const auto by_path = plan(confined(), nameless);
+    expect(fatal(by_path.has_value()));
+    expect(by_path->boundary == Isolation::kernel && by_path->confine && by_path->only_places() && !by_path->view && !by_path->images);
+    expect(noted(*by_path, "places") && by_path->network == Cut::own_network && !by_path->elsewhere_accepted);
+    expect(eq(where(plan(system, nameless).error()), Said{"places[/]"}));
 
     expect(plan(*preset("direct"), everything())->boundary == Isolation::agreed);
     expect(plan(*preset("machine"), everything())->boundary == Isolation::separate);

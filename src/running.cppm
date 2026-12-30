@@ -403,7 +403,15 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         e = spawn(flags);
         if (belonging == Belonging::kept || !can.units_hold) belonging = Belonging::grouped;
     }
-    if (e != kal_ok) return std::unexpected(detail::failure(e, "the start was refused"));
+    if (e != kal_ok) {
+        auto why = detail::failure(e, "the start was refused");
+        // An implementation that holds a directory with all beneath it (openkal-linux, where there is no namespace) says no more than that.
+        if (e == kal_err_not_supported && plan.confine)
+            for (const auto& p : plan.environment.places)
+                if (p.write && !p.read_only.empty())
+                    why.what += std::format("; {} may not be able to be only read here, for {} is written", p.read_only.front(), p.at);
+        return std::unexpected(std::move(why));
+    }
 
     std::optional<std::chrono::nanoseconds> time;
     if (plan.environment.limits.time) time = *plan.environment.limits.time;
