@@ -360,6 +360,12 @@ UTest Views__WithoutANetworkThereIsNone{"Views.WithoutANetworkThereIsNone", tag{
     expect(fatal(listening.port() != 0));
     const std::string connect = "connect:" + std::to_string(listening.port());
     auto running = opened(places.open());
+    // A container of Windows is cut off, and holds its programs to their places as well: one that is to have the rest is refused.
+    const auto argv = self("exit", {"0"});
+    if (const auto first = running.start({.path = argv.front(), .arguments = argv, .work = p.branch.string()}); !first) {
+        expect(first.error().cause == Cause::unsupported && first.error().what.contains("only of a program that is given nothing but its places")) << first.error().what;
+        return;
+    }
     auto answers = seen_by(running, p.branch.string(), p.branch, {connect, "loopback:"});
     expect(eq(answers[connect], std::string{"no"}));
     expect(eq(answers["loopback:"], std::string{can.own_network ? "yes" : "no"}));
