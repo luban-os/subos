@@ -132,6 +132,12 @@ bool holds_parts() {
     return known;
 }
 
-bool holds_by_place() { return kal::process::has(kal::process::confine) && (!kal::process::has(kal::process::grant_names) || !holds_parts()); }
+bool holds_by_place() {
+    // KAL_CONN_PROP_DIRS_CONFINED (openkal 0.27.8), by its number: this module is built over an older one as well, whose systems with a
+    // boundary by names use such a directory and claim nothing.
+    constexpr kal::conn::props kUses {kal_uintptr{1} << 5};
+    if (kal::conn::has(kUses)) return false;
+    return kal::process::has(kal::process::confine) && (!kal::process::has(kal::process::grant_names) || !holds_parts());
+}
 
 }  // namespace luban::subos
