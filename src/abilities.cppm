@@ -46,6 +46,9 @@ Abilities abilities();
 // Whether a directory that a confined program writes can have a part it is held off, or only reads. A system that holds a directory
 // with all beneath it (openkal-linux, where there is no namespace) refuses the start. The first call asks it, by one of nothing.
 bool holds_parts();
+// Whether a confined program is held by where a file lies, and not by what it is shown. A directory that is handed to it once it
+// runs is of no use to it then; a file that is open is.
+bool holds_by_place();
 
 }  // namespace luban::subos
 
@@ -127,6 +130,14 @@ bool holds_parts() {
         return e != kal_err_not_supported;
     }();
     return known;
+}
+
+bool holds_by_place() {
+    // KAL_CONN_PROP_DIRS_CONFINED (openkal 0.27.8), by its number: this module is built over an older one as well, whose systems with a
+    // boundary by names use such a directory and claim nothing.
+    constexpr kal::conn::props kUses {kal_uintptr{1} << 5};
+    if (kal::conn::has(kUses)) return false;
+    return kal::process::has(kal::process::confine) && (!kal::process::has(kal::process::grant_names) || !holds_parts());
 }
 
 }  // namespace luban::subos
