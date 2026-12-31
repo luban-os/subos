@@ -105,8 +105,9 @@ The CI gate (`mtest gate`) fails when a requirement of `tests/ledgers/requiremen
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| `confined`, `system` | with namespaces and Landlock | refused | refused |
+| `confined` | with namespaces, or with Landlock from Linux 6.2 on | by the sandbox, at the paths where things lie | in an AppContainer |
+| `system` | with namespaces | refused | refused |
 | A place at its name, for any program | with namespaces | no | no |
-| `network` other than `all` | `none`; `named` with namespaces | `none` | refused |
+| `network` other than `all` | `none`; `named` with namespaces, or confined | `none`; `named` confined | confined |
 | Memory limit | by watching | by watching | by the system |
 | Who is in a unit, at best | `held` confined, else `kept` | `grouped` | `held` |
