@@ -261,8 +261,8 @@ UTest Views__AConfinedProgramFindsOnlyWhatItIsGiven{"Views.AConfinedProgramFinds
     Places places{"confined"};
     const Project p;
     places.system().add(p.branch, true);
-    const auto running_abilities = abilities();
-    if (!running_abilities.names || !running_abilities.confines || !running_abilities.holds_off_programs) {
+    const auto can = abilities();
+    if (!can.confines || !can.holds_off_programs) {
         expect(!places.open().has_value());
         skip("no program can be held to what it is given here");
     }
@@ -291,6 +291,7 @@ UTest Views__AConfinedProgramFindsOnlyWhatItIsGiven{"Views.AConfinedProgramFinds
     fs::remove(p.branch / "made");
 
     auto running = opened(places.open());
+    expect(running.plan().boundary == Isolation::kernel && running.plan().view == can.names);
     auto answers = seen_by(running, at, p.branch, steps);
     expect(eq(answers["read:seen"], std::string{"branched"}) && eq(answers["write:made"], std::string{"yes"}));
     expect(eq(answers[secret], std::string{}) && eq(answers[beside], std::string{"no"}));
@@ -309,9 +310,32 @@ UTest Views__AConfinedProgramFindsOnlyWhatItIsGiven{"Views.AConfinedProgramFinds
     write(p.here / "counter.end", "end");
 }};
 
+// A part that is only read, in a place that is written: held as well, or the start is refused.
+UTest Views__APartThatIsOnlyReadIsHeldOrRefused{"Views.APartThatIsOnlyReadIsHeldOrRefused", tag{"subos"}, clause{"SUBOS-CONFINED"}, [] {
+    const auto can = abilities();
+    if (!can.confines || !can.holds_off_programs) skip("no program can be held to what it is given here");
+    const Project p;
+    Places places{"confined"};
+    places.system().add(p.branch, true).last().read_only = {"tests"};
+    auto running = opened(places.open());
+    const auto argv = self("probe", {"write:made", "write:tests/new", "write:tests/t", "read:tests/t"});
+    auto unit = running.start({.path = argv.front(), .arguments = argv, .work = p.branch.string()});
+    // Whoever makes an environment can know before.
+    expect(eq(unit.has_value(), holds_parts()));
+    if (!unit) {
+        expect(unit.error().what.contains("tests")) << unit.error().what;
+        return;
+    }
+    expect(unit->wait().has_value());
+    auto answers = answers_in(read(p.branch / "report"));
+    expect(eq(answers["write:made"], std::string{"yes"}) && eq(answers["read:tests/t"], std::string{"a test"}));
+    expect(eq(answers["write:tests/new"], std::string{"no"}) && eq(answers["write:tests/t"], std::string{"no"}));
+    expect(eq(read(p.branch / "tests" / "t"), std::string{"a test"}));
+}};
+
 UTest Views__ASystemOfItsOwnHasItsOwnRoot{"Views.ASystemOfItsOwnHasItsOwnRoot", tag{"subos"}, clause{"SUBOS-SYSTEM-ROOT"}, [] {
     const auto can = abilities();
-    if (!can.names || !can.confines || !can.holds_off_programs) skip("no program can be held to what it is given here");
+    if (!can.names || !can.confines || !can.holds_off_programs) skip("no program is held to a root of its own here");
     a_root_of_its_own(can, Isolation::kernel);
 }};
 
@@ -336,6 +360,12 @@ UTest Views__WithoutANetworkThereIsNone{"Views.WithoutANetworkThereIsNone", tag{
     expect(fatal(listening.port() != 0));
     const std::string connect = "connect:" + std::to_string(listening.port());
     auto running = opened(places.open());
+    // A container of Windows is cut off, and holds its programs to their places as well: one that is to have the rest is refused.
+    const auto argv = self("exit", {"0"});
+    if (const auto first = running.start({.path = argv.front(), .arguments = argv, .work = p.branch.string()}); !first) {
+        expect(first.error().cause == Cause::unsupported && first.error().what.contains("only of a program that is given nothing but its places")) << first.error().what;
+        return;
+    }
     auto answers = seen_by(running, p.branch.string(), p.branch, {connect, "loopback:"});
     expect(eq(answers[connect], std::string{"no"}));
     expect(eq(answers["loopback:"], std::string{can.own_network ? "yes" : "no"}));

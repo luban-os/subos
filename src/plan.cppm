@@ -49,11 +49,18 @@ struct Plan {
     std::vector<Problem> notes;     // what is held otherwise than it reads, and what is left to the caller
 
     // Without `view`, a place is at its name only for a program that takes it from openkal; another finds it
-    // where the given directory is. A start where that moves a place is refused unless the caller sets this.
+    // where the given directory is. With `confine` it finds nothing beside the places all the same. A start where that moves a
+    // place is refused unless the caller sets this.
     bool elsewhere_accepted { false };
 };
 
 std::expected<Plan, std::vector<Problem>> plan(const Environment& environment, const Abilities& abilities);
+
+// The parts of written directories that are to be held to less: what is only read there, and what another directory covers.
+struct Part {
+    std::string at, of;
+};
+std::vector<Part> parts_of_written(const Environment& environment);
 
 }  // namespace luban::subos
 
@@ -81,22 +88,26 @@ struct Planning {
     }
 
     // Only what is given (design 5.3, `confined` and `system`): held by the kernel wherever it can be, and where it cannot and
-    // need not, found under a root of the program's own.
+    // need not, found under a root of the program's own. The boundary is of files, programs and the network. At which name a
+    // directory is found is none of it: a program that does not find one there finds less, not more (`places`).
     void boundary() {
         if (e.finds == Finds::all) return;
-        const bool held = a.names && a.confines && a.holds_off_programs;
+        const bool whole = std::ranges::any_of(e.places, [](const Place& p) { return is_root(p.at); });
+        const bool can = a.confines && a.holds_off_programs && (a.names || !whole);
+        // What need not be held is not, where a system's own directory could not be written but for its parts.
+        const bool held = can && (e.isolation != Isolation::agreed || !a.holds_parts || parts_of_written(e).empty() || a.holds_parts());
         if (e.isolation == Isolation::agreed && !held && a.names && a.roots) {
             plan.root = true;
             note("isolation", "is agreed: the program finds what it is given, and nothing holds it to that",
                  std::format("where the system keeps a boundary from ordinary programs, an administrator prepares it once; or {}", kMachine));
-            if (!std::ranges::any_of(e.places, [](const Place& p) { return is_root(p.at); }))
+            if (!whole)
                 refuse("places", "none is at `/`: without a boundary, what is not given is found unless the root is", "give a directory for `/`");
             return;
         }
         plan.confine  = true;
         plan.boundary = Isolation::kernel;
-        if (!a.names)
-            refuse("isolation", "nothing here puts a directory at a name of the program's own",
+        if (whole && !a.names)
+            refuse("places[/]", "nothing here gives a program a root of its own",
                    std::format("where the system keeps this from ordinary programs, an administrator prepares it once; or {}", kMachine));
         if (!a.confines)
             refuse("isolation", "nothing here holds a program to what it is given", std::string{kMachine});
@@ -109,15 +120,16 @@ struct Planning {
     }
 
     void places() {
-        plan.view = plan.confine || plan.root || (a.names && !e.places.empty());
+        plan.view = a.names && (plan.confine || plan.root || !e.places.empty());
         if (!e.places.empty() && !a.grants) refuse("places", "no program can be given a directory here", std::string{kMachine});
         for (const auto& p : e.places)
-            if (is_root(p.at) && !plan.confine && !plan.root)
+            if (is_root(p.at) && !plan.only_places())
                 refuse(std::format("places[{}]", p.at), "the root is covered only where nothing else is found", "state finds = given, or name directories");
         if (plan.view || e.places.empty()) return;
         note("places", "are at their names only for a program that takes them from openkal; another finds them where the "
                        "given directory is",
              std::format("accept it (Plan::elsewhere_accepted), or {}", kMachine));
+        if (plan.confine) return;    // a part that is only read is held so, or the start is refused
         for (const auto& p : e.places)
             if (p.write && !p.read_only.empty())
                 note(std::format("places[{}].read_only", p.at), "is agreed, and not held for a program that opens files itself");
@@ -217,6 +229,17 @@ std::expected<Plan, std::vector<Problem>> plan(const Environment& environment, c
     if (auto wrong = problems(environment); !wrong.empty()) return std::unexpected(std::move(wrong));
     if (environment.kernel != Kernel::outer) return layered(environment, abilities);
     return Planning{environment, abilities, {.environment = environment}}.here();
+}
+
+std::vector<Part> parts_of_written(const Environment& environment) {
+    std::vector<Part> out;
+    for (const auto& whole : environment.places) {
+        if (!whole.write) continue;
+        for (const auto& name : whole.read_only) out.push_back({std::format("{}/{}", whole.at, name), whole.at});
+        for (const auto& part : environment.places)
+            if (part.at != whole.at && below(part.at, whole.at)) out.push_back({part.at, whole.at});
+    }
+    return out;
 }
 
 }  // namespace luban::subos

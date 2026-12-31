@@ -403,7 +403,16 @@ std::expected<Unit, Failure> Running::start(const Program& program, const Stream
         e = spawn(flags);
         if (belonging == Belonging::kept || !can.units_hold) belonging = Belonging::grouped;
     }
-    if (e != kal_ok) return std::unexpected(detail::failure(e, "the start was refused"));
+    if (e != kal_ok) {
+        auto why = detail::failure(e, "the start was refused");
+        // An implementation that holds a directory with all beneath it says no more than that.
+        if (e == kal_err_not_supported && plan.confine)
+            for (const auto& [part, whole] : parts_of_written(plan.environment) | std::views::take(1))
+                why.what += std::format("; {} may not be able to be held to less here, for {} is written", part, whole);
+        if (e == kal_err_not_supported && !plan.confine && plan.network != Cut::not_cut)
+            why.what += "; the network is cut here only of a program that is given nothing but its places";
+        return std::unexpected(std::move(why));
+    }
 
     std::optional<std::chrono::nanoseconds> time;
     if (plan.environment.limits.time) time = *plan.environment.limits.time;
